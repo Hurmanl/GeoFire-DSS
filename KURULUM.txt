@@ -1,0 +1,49 @@
+GeoFire-DSS 5.0 | Beytullah Hurmanlı | YBS 3015
+
+1. Windows'ta Git ve Python 3.12 veya daha yeni bir Python sürümü kurulu olmalıdır.
+   İlk kullanımda PowerShell üzerinden projeyi bir kez alın.
+   git clone https://github.com/Hurmanl/GeoFire-DSS.git "$HOME\GeoFire-GitHub"
+2. Kullanıcı klasörünüzdeki GeoFire-GitHub klasörünü açın.
+   GitHub_Baslat.cmd dosyasına çift tıklayın. Güncelleme varsa E onaylar,
+   H mevcut sürümü çalıştırır. İlk kurulum internet gerektirir.
+   Doğrudan yerelde çalışmak için Turkiye_Baslat.cmd dosyasını kullanın.
+   Başka bir GeoFire açıksa önce önceki terminalde Ctrl+C ile kapatın.
+   Tarayıcı açılmazsa http://127.0.0.1:8504 adresini açın.
+3. Sol alttaki Sabit örnek seçeneği rapordaki 19.12.2026 saat 00.45 TSİ
+   kaydını kullanır. Bu anahtar yalnız Türkiye kapsamındadır. Harita zemini,
+   canlı model verisi ve ilçe sorgusu için internet bağlantısı gerekir.
+   Verileri güncelle güncel meteorolojiyi ve arşiv önbelleğini yeniler.
+   Geçmiş tablolar sabit bir veri kesitidir, yeni aylar otomatik eklenmez.
+
+phpMyAdmin ile MySQL veya MariaDB kurulumu
+1. XAMPP kullanıyorsanız Apache ve MySQL servislerini başlatın.
+2. http://localhost/phpmyadmin/ adresini açın. Sunucu düzeyinde İçe aktar
+   sekmesinden GeoFire.sql dosyasını seçin. UTF-8 / SQL ile çalıştırın.
+   Dosya geofire_dss veritabanını ve 6 tabloyu oluşturur. Bir kez aktarın.
+   Bu ad zaten kullanılıyorsa işlem yapmadan yeni, boş bir veritabanı adı
+   belirleyin. SQL'deki CREATE DATABASE ve USE ile aşağıdaki database alanını
+   aynı adla değiştirin. Veritabanı oluşturma izni gerekir.
+3. Kullanıcı hesaplarından yalnız yerelde erişebilen geofire_okur kullanıcısı
+   oluşturun, kendi parolanızı belirleyin ve yalnız geofire_dss için SELECT
+   izni verin. MySQL bağlantısında Apache portunu kullanmayın.
+4. .streamlit/ornek.toml dosyasını aynı klasörde secrets.toml adıyla kopyalayın.
+   Kullanıcı, parola ve port bilgilerini kendi kurulumunuza göre düzenleyin.
+   Bu dosyayı ve parolanızı GitHub'a yüklemeyin.
+5. Terminalde Ctrl+C ile durdurup başlatıcıya tekrar çift tıklayın.
+   Menüde “Arşiv • MySQL / MariaDB” görünürse SQL verileri okunmuştur.
+   Ayar yoksa paketle gelen CSV kopyası kullanılır. Bağlantı kurulamadığında
+   uygulama bunu ayrıca belirtir. SQL'e sahte bağlantı durumu gösterilmez.
+
+phpMyAdmin SQL sekmesinden kontrol sorgusu
+SELECT COUNT(*) AS kayit, COUNT(DISTINCT il_kodu) AS il_sayisi,
+SUM(saat) AS saat_sayisi FROM geofire_dss.aylik_risk;
+Beklenen değerler 3807, 81, 2779920.
+
+Sunum provası
+• Genel Bakış > Adana > 12 ay > Kas 2026. En yüksek pay Temmuz 2026.
+• Kaynak Optimizasyonu > Adana. Hazır sayıları boşken açık bilinmez.
+  Yalova'yı seçip 0 araç ve 1 personel girin. Sabit örnekte 20 araç / 100 kişi
+  için hedef 1 araç ve 2 kişi, koşullu açık 1 araç ve 1 kişidir.
+• Senaryo Analizi > Sıcak ve kuru hava. Başlangıç ve yeni puanı karşılaştırın.
+• Yıllara Göre Analiz > Türkiye. 2024 ve 2025 olay sayısı ile alanı kıyaslayın.
+• Raporlar > Excel raporunu indir. ER diyagramı da aynı ekrandadır.

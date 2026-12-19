@@ -23,9 +23,9 @@ TEXT = "#EEF3F8"
 MUTED = "#A4B5C9"
 ACCENT = "#F99552"
 BLUE = "#76B6E9"
-LEVELS = ["Düşük", "Orta", "Yüksek", "Kritik"]
+LEVELS = ["Düşük", "Orta", "Yüksek"]
 RENKLER = dict(zip(LEVELS, ["#49CE92", "#EAC75A", "#F99552", "#F16472"]))
-RANGES = ["0–<25", "25–<50", "50–<75", "75–100"]
+RANGES = ["0–<25", "25–<50", "50–100"]
 ETIKETLER = {
     "Ilce": "İlçe", "Enlem": "Enlem", "Boylam": "Boylam",
     "Sicaklik": "Sıcaklık (°C)", "Nem": "Nem (%)", "Ruzgar": "Rüzgâr (km/h)",
@@ -186,20 +186,13 @@ def distribution(data, key):
     fig.update_layout(showlegend=True)
     chart(fig,key,270)
 
-def met_cards(data):
-    kpis([
-        ("Ortalama sıcaklık",fmt(data["Sicaklik"].mean()),"°C",f"{len(data)} nokta","temp",ACCENT),
-        ("Ortalama nem",fmt(data["Nem"].mean()),"%","Bağıl nem","humidity",BLUE),
-        ("Ortalama rüzgâr",fmt(data["Ruzgar"].mean()),"km/h","10 m yükseklikte","wind","#49CE92"),
-        ("Ortalama yağış",fmt(data["Yagis"].mean(),2),"mm","API mevcut zaman aralığı","rain",BLUE),
-    ])
-
 def map_view(data,key,resources=False,height=420):
     m=folium.Map(location=data[["Enlem","Boylam"]].mean().tolist(),zoom_start=9,tiles=None,control_scale=True,prefer_canvas=True,zoom_snap=0.1,zoom_delta=0.5)
     folium.TileLayer("OpenStreetMap",name="OpenStreetMap",control=True,show=True).add_to(m)
     overlay=folium.FeatureGroup(name="Önerilen kaynaklar" if resources else "Risk göstergeleri",show=True).add_to(m)
     focus=st.selectbox('Haritada odaklan',['Tüm noktalar']+sorted(data.Ilce.tolist()),key='focus_'+key+city)
     for _,i in data.iterrows():
+        if key=='scenario_map' and focus!='Tüm noktalar' and focus!=i.Ilce:continue
         district=escape(str(i["Ilce"]))
         level=str(i["Risk_Seviyesi"])
         color=RENKLER.get(level,BLUE)
@@ -212,29 +205,25 @@ def map_view(data,key,resources=False,height=420):
         if "Onerilen_Arac" in data:
             details+=f"<hr>Önerilen araç: {int(i['Onerilen_Arac'])}<br>Önerilen personel: {int(i['Onerilen_Personel'])}"
         if key=='scenario_map':
-            details+=f"<hr>Önceki puan: {fmt(i['Mevcut_Risk'],2)}<br>Fark: {i['Risk_Degisimi']:+.2f}"
+            details+=f"<hr>Önceki puan: {fmt(i['Mevcut_Risk'],2)}<br>Fark: {i['Risk_Degisimi']:+.2f} puan · {pct(i['Yuzde'])}"
         details+="</div>"
         popup=folium.Popup(details,max_width=285)
-        if national and (resources or key=="scenario_map"):
-            if resources:
-                value=int(i["Onerilen_Arac"])
-                mark=str(value)
-                tip=f"{district} · {value} araç · {int(i['Onerilen_Personel'])} personel"
-                fg="#FFFFFF" if value else "#B6C4D2"
-                bg="#17385A" if value else "#263341"
-            else:
-                diff=float(i["Risk_Degisimi"])
-                mark="↑" if diff>0 else "↓" if diff<0 else "–"
-                tip=f"{district} · {fmt(i['Mevcut_Risk'],2)} → {fmt(i['Risk_Skoru'],2)} · {diff:+.2f} puan"
-                fg="#FF999D" if diff>0 else "#81EFBC" if diff<0 else "#D4DEEB"
-                bg="#102135"
+        if key=='scenario_map' and national and focus=='Tüm noktalar' and len(data)>14:
+            delta=pct(i['Yuzde'])
+            folium.CircleMarker(loc,radius=6,color='#112131',weight=1,fill=True,fill_color=('#F45F67' if i.Risk_Degisimi>0 else '#49CE92' if i.Risk_Degisimi<0 else BLUE),fill_opacity=.95,popup=popup,tooltip=f'{district} · {delta}').add_to(overlay)
+        elif national and resources:
+            value=int(i["Onerilen_Arac"])
+            mark=str(value)
+            tip=f"{district} · {value} araç · {int(i['Onerilen_Personel'])} personel"
+            fg="#FFFFFF" if value else "#B6C4D2"
+            bg="#17385A" if value else "#263341"
             size=22 if len(mark)>1 else 18
             badge=f'<div style="box-sizing:border-box;width:{size}px;height:{size}px;display:grid;place-items:center;background:{bg};border:2px solid {color};color:{fg};border-radius:50%;font:700 {11 if resources else 14}px Arial;box-shadow:0 1px 3px #0006">{mark}</div>'
             folium.Marker(loc,tooltip=tip,popup=popup,icon=folium.DivIcon(html=badge,icon_size=(size,size),icon_anchor=(size//2,size//2),class_name="gf-map-marker")).add_to(overlay)
         elif key=="scenario_map":
             change=float(i["Risk_Degisimi"])
             tint="#FF8894" if change>0 else "#70E0B0" if change<0 else "#D1D9E4"
-            delta=f"{change:+.2f}" if change else "0"
+            delta=pct(i['Yuzde'])
             badge=f'<div style="background:#102135;border:2px solid {color};border-radius:8px;text-align:center;color:{tint};font:700 14px/28px Arial">{delta}</div>'
             folium.Marker(loc,tooltip=f"{district} · {fmt(i['Mevcut_Risk'],2)} → {fmt(i['Risk_Skoru'],2)}",popup=popup,icon=folium.DivIcon(html=badge,icon_size=(66,32),icon_anchor=(33,16))).add_to(overlay)
         elif resources:
@@ -250,28 +239,8 @@ def map_view(data,key,resources=False,height=420):
     elif national: m.fit_bounds([[35.8,25.65],[42.2,44.85]],padding=(14,14))
     elif len(data)>1: m.fit_bounds(data[["Enlem","Boylam"]].values.tolist(),padding=(30,30))
     folium.LayerControl(position="topright",collapsed=True).add_to(m)
-    st_folium(m,height=540 if national else height,use_container_width=True,key=key+city+focus+str(tuple(data.Ilce)),returned_objects=[])
-    st.caption(f"Haritada {len(data)} {unit} merkezi • Noktalar yaklaşık merkezleri gösterir. Puanlar idari alan ortalaması değildir.")
-
-def capacities(key):
-    a,b=st.columns(2)
-    vehicles=a.slider("Toplam itfaiye aracı",0,100,20,key=key+"_a")
-    staff=b.slider("Toplam müdahale personeli",0,500,100,step=5,key=key+"_p")
-    return vehicles,staff
-
-def resource_charts(data, prefix):
-    if len(data)>10:st.caption("Grafikler en fazla kaynak önerilen 10 noktayı gösterir. Tam dağılım tabloda yer alır.")
-    a,b=st.columns(2)
-    for col, field in [(a,"Onerilen_Arac"),(b,"Onerilen_Personel")]:
-        with col, st.container(border=True):
-            st.markdown(f"**{ETIKETLER[field]}**")
-            fig=px.bar(data.nlargest(10,field),x="Ilce",y=field,color="Risk_Seviyesi",color_discrete_map=RENKLER,
-                       category_orders={"Risk_Seviyesi":LEVELS},labels=ETIKETLER,text=field)
-            fig.update_traces(textposition="outside",cliponaxis=False)
-            fig.update_layout(showlegend=False,bargap=.4)
-            fig.update_xaxes(title=None,tickangle=-35)
-            fig.update_yaxes(title=None,rangemode="tozero")
-            chart(fig,prefix+field,300)
+    st_folium(m,height=540 if national else height,use_container_width=True,key=key+city+focus+str(hash(data.to_csv(index=False))),returned_objects=[])
+    st.caption(f"Haritada {1 if key=='scenario_map' and focus!='Tüm noktalar' else len(data)} {unit} merkezi • Noktalar yaklaşık merkezleri gösterir. Puanlar idari alan ortalaması değildir.")
 
 def analysis_error(prefix, err):
     st.error(f"{prefix}. {err}")
@@ -298,114 +267,6 @@ def weather(points,archive=False,**options):
     arr=obj if isinstance(obj,list) else [obj]
     if len(arr)!=len(points): raise ValueError('Eksik konum yanıtı')
     return arr
-
-def hourly(item,name):
-    d=pd.DataFrame(item['hourly'])[['time']+FIELDS]
-    d.columns=['Zaman']+NAMES
-    d['Zaman']=pd.to_datetime(d.Zaman)
-    d['Ilce']=name
-    return d.dropna().drop_duplicates('Zaman').sort_values('Zaman')
-
-@st.cache_data(ttl=900,show_spinner=False,max_entries=40)
-def outlook(points,stamp):
-    items=weather(points,hourly=','.join(FIELDS),forecast_hours=25)
-    start=pd.Timestamp(stamp)+pd.Timedelta(hours=1)
-    rows=[]
-    for (name,lat,lon),item in zip(points,items):
-        d=hourly(item,name)
-        d=d[d.Zaman.between(start,start+pd.Timedelta(hours=23))]
-        if len(d)==24: rows.append(d)
-    if not rows: raise ValueError('Güncel 24 saatlik dizi bulunamadı.')
-    return risk_hesapla(pd.concat(rows,ignore_index=True)).sort_values('Zaman')
-
-def watch(points):
-    st.markdown('**Önümüzdeki 24 saat • eşik takibi**')
-    limit=st.slider('İzleme eşiği (puan)',25,100,75,5,key='watch_limit')
-    try:
-        d=outlook(points,datetime.now(TR).strftime('%Y-%m-%d %H:00'))
-    except Exception as e:
-        st.warning('Saatlik tahmin alınamadı. Güncel analiz kullanılabilir.')
-        with st.expander('Bağlantı ayrıntısı'):st.text(str(e))
-        return
-    rows=[]
-    for name,g in d.groupby('Ilce'):
-        ix=g[g.Risk_Skoru>=limit]
-        peak=g.loc[g.Risk_Skoru.idxmax()]
-        rows.append([name,ix.Zaman.min() if len(ix) else pd.NaT,peak.Risk_Skoru,peak.Zaman,len(ix)])
-    x=pd.DataFrame(rows,columns=[label,'İlk saat','Zirve','Zirve saati','Saat sayısı']).sort_values(['İlk saat','Zirve'],ascending=[True,False])
-    if len(x)<len(points):st.warning('Eksik saatler nedeniyle hariç tutulanlar • '+', '.join(p[0] for p in points if p[0] not in set(x[label])))
-    hits=x[x['Saat sayısı']>0]
-    if len(hits):
-        first=hits.iloc[0]
-        st.warning(f"{len(hits)} noktada eşik bekleniyor. İlk kontrol • {first[label]} · {first['İlk saat']:%d.%m %H:%M} TSİ")
-        st.button('Kapasiteyi incele',on_click=select_page,args=('Kaynak Optimizasyonu',))
-    else:st.info(f'İncelenen {len(x)} noktada {limit} puana ulaşan saat yok.')
-    for col in ['İlk saat','Zirve saati']: x[col]=x[col].dt.strftime('%d.%m %H:%M').fillna('—')
-    st.dataframe(x,hide_index=True,width='stretch',height=min(260,38*(1+len(x))+5))
-    st.caption('İlk saat, puanın eşiğe ulaştığı veya üzerinde kaldığı ilk tahmin saatidir. Ekran yenilendiğinde hesaplanır. Resmî alarm göndermez.')
-    with st.expander('Saatlik eğri ve veri'):
-        curve=st.selectbox('Saatlik eğri',sorted(d.Ilce.unique()),key='curve'+city)
-        fig=px.line(d[d.Ilce==curve],x='Zaman',y='Risk_Skoru',color='Ilce',range_y=[0,100],labels={'Ilce':label,'Risk_Skoru':'Puan','Zaman':'TSİ'})
-        fig.add_hline(y=limit,line_dash='dot',line_color=ACCENT)
-        chart(fig,'next24')
-        download(d.assign(Kapsam=city),f'{city}_24s.csv','Saatlik tahmini indir')
-
-@st.cache_data(ttl=86400,max_entries=32,show_spinner=False)
-def history(point,yr,lo,hi):
-    begin=date(yr,lo,1)
-    end=date(yr,hi,calendar.monthrange(yr,hi)[1])
-    item=weather([point],True,start_date=begin.isoformat(),end_date=end.isoformat(),models='era5',hourly=','.join(FIELDS))[0]
-    d=hourly(item,point[0])
-    d=d[(d.Zaman.dt.month!=2)|(d.Zaman.dt.day!=29)].copy()
-    d['Saat']=d.Zaman.dt.strftime('%m-%d %H')
-    d['Ay']=d.Zaman.dt.month
-    return risk_hesapla(d).sort_values('Zaman')
-
-def compare_years(points):
-    page_header('Yıl karşılaştırması','Aynı noktada aynı takvim saatleri • Open-Meteo ERA5 • TSİ')
-    today=datetime.now(TR).date()
-    last=(today-timedelta(days=7)).replace(day=1)-timedelta(days=1)
-    years=list(range(last.year,2015,-1))
-    months='Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara'.split()
-    a,b,c=st.columns([1.4,1,1])
-    name=a.selectbox(label,[p[0] for p in points],key='histpoint_'+city)
-    point=next(p for p in points if p[0]==name)
-    year2=c.selectbox('Karşılaştırılan yıl',years[:-1])
-    year1=b.selectbox('Referans yılı',[x for x in years if x<year2])
-    maxi=last.month if year2==last.year else 12
-    if maxi>1: lo,hi=st.select_slider('Ortak ay aralığı',range(1,maxi+1),value=(1,maxi),format_func=lambda m:months[m-1])
-    else: lo=hi=1
-    st.caption(f'{city} / {name} · {months[lo-1]} – {months[hi-1]} • Arşiv gecikmesi için 7 gün pay bırakılır. 29 Şubat hariçtir.')
-    key=(point,year1,year2,lo,hi)
-    if st.button('Yılları karşılaştır',type='primary'):st.session_state.lastcompare=key
-    if st.session_state.get('lastcompare')!=key:return
-    try:
-        with st.spinner('ERA5 saatlik verileri eşleştiriliyor…'):
-            frames=[history(point,yr,lo,hi) for yr in (year1,year2)]
-        common=set(frames[0].Saat)&set(frames[1].Saat)
-        expected=sum(calendar.monthrange(2025,m)[1]*24 for m in range(lo,hi+1))
-        if len(common)!=expected: raise ValueError(f'{len(common)} / {expected} saat eşleşti. Aralığı daraltın.')
-    except Exception as e:
-        st.error(f'Arşiv karşılaştırması tamamlanamadı. {e}')
-        return
-    a,b=frames
-    delta=b.Risk_Skoru.mean()-a.Risk_Skoru.mean()
-    counts=[int((f.Risk_Skoru>=75).sum()) for f in frames]
-    kpis([(str(y),fmt(f.Risk_Skoru.mean(),2),'/ 100',f'{k} kritik saat','pulse',color) for f,k,y,color in zip(frames,counts,[year1,year2],[BLUE,ACCENT])]+[('Puan farkı',f'{delta:+.2f}','',f'{year2} − {year1}','target',ACCENT),('Kritik saat farkı',f'{counts[1]-counts[0]:+d}','sa',f'Her yıl {expected} saat','alert',BLUE)])
-    fig=go.Figure()
-    summary=pd.DataFrame({'Ay':months[lo-1:hi]})
-    for yr,f,color in zip([year1,year2],frames,[BLUE,ACCENT]):
-        g=f.groupby('Ay').Risk_Skoru
-        summary[str(yr)]=g.mean().round(2).values
-        summary[f'{yr} kritik saat']=g.apply(lambda x:(x>=75).sum()).values
-        fig.add_bar(x=summary.Ay,y=summary[str(yr)],name=str(yr),marker_color=color)
-    fig.update_layout(barmode='group',yaxis_range=[0,100],yaxis_title='Ortalama puan')
-    chart(fig,'period')
-    summary['Fark']=(summary[str(year2)]-summary[str(year1)]).round(2)
-    st.dataframe(summary,hide_index=True,width='stretch')
-    st.caption('Her saate aynı deneysel puanlama uygulandı. Kritik saat ≥ 75 puan. Grafik meteorolojik koşulları karşılaştırır. Yangın sayısını veya yanmış alanı ölçmez.')
-    download(pd.concat(frames).assign(Kapsam=city),f'{city}_{name}_{year1}_{year2}.csv','Her iki yılın saatlik verilerini indir')
-
 @st.cache_data(ttl=900,show_spinner=False,max_entries=50)
 def now_data(points):
     fields=FIELDS+['wind_direction_10m']
@@ -420,10 +281,10 @@ def now_data(points):
         if len(points)>10: raise
         return tum_ilcelerin_hava_durumu(pd.DataFrame(points,columns=['Ilce','Enlem','Boylam']))
 
-PAGES=[("Genel Bakış","dashboard"),("Yangın Risk Haritası","map"),("Meteorolojik Analiz","partly_cloudy_day"),
-       ("Kaynak Optimizasyonu","local_shipping"),("Senaryo Analizi","tune"),("Yıl Karşılaştırması","calendar_month"),("Raporlar","description")]
+PAGES=[("Genel Bakış","dashboard"),("Yangın Risk Haritası","map"),
+       ("Kaynak Optimizasyonu","local_shipping"),("Senaryo Analizi","tune"),("Yıllara Göre Analiz","calendar_month"),("Raporlar","description")]
 if "geofire_page" not in st.session_state:
-    st.session_state.geofire_page="Yangın Risk Haritası"
+    st.session_state.geofire_page="Genel Bakış"
 
 def select_page(page):
     st.session_state.geofire_page=page
@@ -454,147 +315,211 @@ with st.sidebar:
     if st.button("Verileri güncelle",icon=":material/refresh:",width="stretch",key="refresh"):
         st.cache_data.clear()
     status=st.empty()
-    html('<div class="gf-footer">Beytullah Hurmanlı<br>GeoFire-DSS · v4.0 · 2026</div>')
+    html('<div class="gf-footer">Beytullah Hurmanlı<br>GeoFire-DSS · v5.0 · 2026</div>')
 
 if not points:
-    st.info('Sol menüden en az bir ilçe seçin.')
+    st.info('En az bir ilçe seçin.')
     st.stop()
-if st.session_state.geofire_page=='Yıl Karşılaştırması':
-    compare_years(points)
-    st.stop()
+from arsiv import ROOT,load_history,season
+import numpy as np
 try:
-    with st.spinner("Meteorolojik veriler yükleniyor…"):
-        hava=now_data(points).copy()
-        if set(hava.Ilce)!=set(ILCELER.Ilce): raise ValueError('Konumlar eşleşmedi. Önbelleği yenileyin.')
-        hava['Kapsam']=city
-        required=["Sicaklik","Nem","Ruzgar","Yagis"]
-        if len(hava)!=len(ILCELER) or hava[required].isna().any().any():
-            raise ValueError("Meteorolojik veriler eksik.")
-        risk=risk_hesapla(hava)
-        if risk["Risk_Skoru"].isna().any():
-            raise ValueError("Risk hesaplamasında eksik değer var.")
-except Exception as hata:
-    status.markdown('<div class="gf-status"><span class="gf-dot" style="background:#F16472"></span> Veri alınamadı</div>',unsafe_allow_html=True)
-    page_header("Meteorolojik veri alınamadı","API bağlantısını kontrol edin ve Verileri güncelle seçeneğini kullanın.")
-    st.error(f"Analiz başlatılamadı: {hata}")
+    (provinces,causes,monthly,sources),db_status=load_history()
+except Exception as e:
+    st.error("Arşiv eksik. veri klasörünü ve SQL tablolarını denetleyin.")
     st.stop()
-
-times=hava["Veri_Zamani"].astype(str)
-time_label=times.iloc[0] if times.nunique()==1 else f"{times.min()} – {times.max()}"
-status.markdown(f'<div class="gf-status"><span class="gf-dot" style="background:{RENKLER["Düşük"]}"></span> Veri mevcut<br><div class="time">Open-Meteo · model verisi<br>Veri zamanı (TSİ)<br>{escape(time_label)}<br>Önbellek: 15 dk</div></div>',unsafe_allow_html=True)
+with st.sidebar:
+    st.caption('Arşiv • '+db_status)
+    if 'kurulamadı' in db_status:st.warning('Bağlantı ayarlarını kontrol edin.')
+    if national:
+        snapshot=st.toggle('Sabit örnek • 19.12.2026',value=False,help='Sunumdaki sonuçları yeniden üretmek için 00.45 TSİ kaydını kullanır.')
+    else:snapshot=False
 sayfa=st.session_state.geofire_page
-top=risk.iloc[0]
-critical=int((risk["Risk_Seviyesi"]=="Kritik").sum())
-high=int((risk["Risk_Seviyesi"]=="Yüksek").sum())
-
-if sayfa=="Genel Bakış":
-    page_header("Genel bakış","CBS tabanlı dinamik yangın risk analizi ve kaynak optimizasyonu")
-    kpis([
-        ("İzlenen "+unit,len(risk),unit,city,"pin",BLUE),
-        ("Ortalama risk",fmt(risk["Risk_Skoru"].mean()),"/ 100","Meteorolojik risk endeksi","pulse",ACCENT),
-        ("Kritik risk",critical,unit,f"{high} yüksek riskli {unit}","alert",RENKLER["Kritik"]),
-        ("En yüksek risk",top["Ilce"],"",f"{fmt(top['Risk_Skoru'],2)} / 100 · {top['Risk_Seviyesi']}","target",RENKLER[top["Risk_Seviyesi"]]),
-    ])
-    left,right=st.columns([1.38,1],gap="medium")
-    with left,st.container(border=True):
-        watch(points)
-    with right,st.container(border=True):
-        st.markdown("**Risk sıralaması**")
-        st.caption("En yüksek 10 puan" if len(risk)>10 else "Yüksekten düşüğe")
-        ranked_chart(risk,"overview_rank",height=405)
-        st.caption("Deneysel ağırlıklı model · 0–100 puan")
-    left,right=st.columns([1,1.65],gap="medium")
-    with left,st.container(border=True):
-        st.markdown("**Risk dağılımı**")
-        distribution(risk,"overview_donut")
-        legend()
-    with right,st.container(border=True):
-        st.markdown("**Puanı hangi koşullar yükseltiyor?**")
-        target=st.selectbox(label+' seç',risk.Ilce.tolist(),label_visibility='collapsed')
-        item=risk[risk.Ilce==target].iloc[0]
-        vals=[min(35,max(0,item.Sicaklik-10)),.30*(100-item.Nem),min(25,item.Ruzgar*25/60),max(0,10-2*item.Yagis)]
-        fig=go.Figure(go.Bar(x=vals,y=['Sıcaklık','Düşük nem','Rüzgâr','Yağış azlığı'],orientation='h',marker_color=BLUE,text=[fmt(x,2) for x in vals],textposition='outside'))
-        fig.update_xaxes(range=[0,42],title='Puana katkı')
-        chart(fig,'why',245)
-        st.caption(f'{target} · {fmt(item.Risk_Skoru,2)} puan · Deneysel ağırlıklar')
-    st.markdown("### Meteorolojik koşullar")
-    met_cards(hava)
-
-elif sayfa=="Yangın Risk Haritası":
-    page_header("Yangın risk haritası","Hangi noktaları önce incelemeliyiz? Renk risk sınıfını, büyüklük puanı gösterir.")
-    kpis([
-        ("İzlenen "+unit,len(risk),"","Merkez noktaları","pin",BLUE),
-        ("Yüksek risk",high,unit,"50–74,99 puan","pulse",RENKLER["Yüksek"]),
-        ("Kritik risk",critical,unit,"75–100 puan","alert",RENKLER["Kritik"]),
-        ("En yüksek skor",fmt(top["Risk_Skoru"],2),"/ 100",top["Ilce"],"target",RENKLER[top["Risk_Seviyesi"]]),
-    ])
+months='Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara'.split()
+def pct(v):
+    if pd.isna(v):return 'Tanımsız'
+    return ('+' if v>0 else '−' if v<0 else '')+'%'+fmt(abs(v),1)
+def tag(v):return f'{months[v.month-1]} {v.year}'
+def level(d):
+    d=d.copy()
+    for f in ['Risk_Seviyesi','Mevcut_Seviye']:
+        if f in d:d[f]=d[f].replace({'Kritik':'Yüksek'})
+    d['Renk']=d.Risk_Seviyesi.map(RENKLER)
+    return d
+def mini(x,y,title,key,color=BLUE,digits=0,h=255,suffix=''):
+    vals=[float(v) if pd.notna(v) else None for v in y]
+    st.markdown('**'+title+'**')
+    f=go.Figure(go.Bar(x=list(map(str,x)),y=vals,marker_color=color,text=[fmt(v,digits)+suffix if v is not None else '—' for v in vals],textposition='outside',cliponaxis=False,hovertemplate='%{x}<br>%{text}<extra></extra>'))
+    f.update_xaxes(type='category',showgrid=False)
+    f.update_yaxes(rangemode='tozero',range=[0,max(1,max([v or 0 for v in vals]+[0])*1.24)])
+    chart(f,key,h)
+def pair(d,x,cols,titles,key):
+    for c,col,t,color in zip(st.columns(2),cols,titles,[BLUE,ACCENT]):
+        with c,st.container(border=True):mini(d[x],d[col],t,key+col,color,1 if col=='hektar' else 0)
+def capacity(key):
+    a,b=st.columns(2)
+    v=a.number_input('Planlanabilir araç',0,50000,int(st.session_state.get('fleet',20)),key=key+'v')
+    p=b.number_input('Planlanabilir personel',0,500000,int(st.session_state.get('staff',100)),key=key+'p')
+    st.session_state.fleet=v
+    st.session_state.staff=p
+    st.caption('Varsayımsal başlangıç değerleri 20 araç ve 100 personeldir. Kapsama ait toplamdan bakım, izin, mevcut görev ve zorunlu rezervleri çıkarıp kalan sayıları girin.')
+    return v,p
+def pickplace(key):
+    if not national:
+        st.caption(city+' • Geçmiş veriler il merkezine ve il geneline aittir. İlçe geçmişi olarak kullanılamaz.')
+        return city
+    return st.selectbox('İl merkezi',sorted(monthly.il.unique()),key=key)
+def history_plot():
     with st.container(border=True):
-        levels=st.segmented_control("Risk sınıfı",LEVELS,selection_mode="multi",default=LEVELS,label_visibility="collapsed")
-        legend()
-        filtered=risk[risk.Risk_Seviyesi.isin(levels)]
-        if filtered.empty:st.info('Seçilen sınıflarda nokta yok.')
-        else:map_view(filtered,"risk_map",height=465)
+        st.markdown('**Hangi aylarda hazırlık ihtiyacı artıyor?**')
+        a,b,c=st.columns([1.4,1,1])
+        with a:place=pickplace('histcity')
+        n=b.selectbox('Dönem uzunluğu',range(6,13),index=6,format_func=lambda v:f'{v} ay')
+        data=monthly[monthly.il==place].sort_values('ay')
+        end=c.selectbox('Son ay',list(data.ay.iloc[n-1:])[::-1],format_func=tag)
+        d=data[data.ay<=end].tail(n).copy()
+        d['oran']=100*d.yuksek/d.saat
+        peak=d.loc[d.oran.idxmax()]
+        if peak.oran>0:st.markdown(f"**{place} · {tag(peak.ay)}** en yüksek paya sahip. Puanın 50’ye ulaştığı veya geçtiği saatlerin oranı **%{fmt(peak.oran)}**.")
+        else:st.write('Seçilen dönemde 50 puana ulaşan saat yok.')
+        val=st.radio('Gösterge',['Yüksek puanlı saatlerin payı','Aylık ortalama puan'],horizontal=True,label_visibility='collapsed')
+        col='oran' if val.startswith('Yüksek') else 'puan'
+        mini([tag(t) for t in d.ay],d[col],val,'monthly', [ACCENT if x==d[col].max() else BLUE for x in d[col]],1,254,'%' if col=='oran' else '')
+        st.caption('ERA5 • Tamamlanmış aylar, Ocak 2023 – Kasım 2026. Turuncu en büyük değeri gösterir. Bu grafik geçmiş koşulları özetler.')
+        download(d[['il','ay','puan','oran']].round(2),place+'_aylik.csv','Aylık veriyi indir')
+def pages(d,key):
+    n=len(d)
+    if n<=10:return d
+    z=st.selectbox('Sıralama aralığı',range(0,n,10),format_func=lambda k:f'{k+1}–{min(k+10,n)} / {n}',key=key)
+    return d.iloc[z:z+10]
+def years():
+    st.markdown('## Yıllara göre analiz')
+    mode=st.radio('Kapsam',['Türkiye • OGM','İl • OGM','İl merkezi • ERA5'],horizontal=True)
+    if mode.startswith('Türkiye'):
+        data=causes.groupby('yil',as_index=False)[['adet','hektar']].sum()
+        st.caption('Türkiye • OGM 2025 Faaliyet Raporu, Tablo 16–17 • Alanlar tam hektar olarak yayımlanmıştır.')
+    elif 'OGM' in mode:
+        place=st.selectbox('İl seçin',sorted(provinces.il.unique()),index=0 if national else sorted(provinces.il.unique()).index(city))
+        data=provinces[provinces.il==place]
+        st.caption('OGM • 2021–2024 il tabloları. Kaynaktaki kısa çizgiler eksik değer olarak korunur. 2025 il düzeyi bu arşivde yoktur.')
+    else:
+        place=pickplace('yrplace')
+        m=monthly[monthly.il==place].copy()
+        m['yil']=m.ay.dt.year
+        m['ayno']=m.ay.dt.month
+        data=m[['yil']].drop_duplicates()
+    ys=sorted(data.yil.unique().tolist())
+    a,b=st.columns(2)
+    y=b.selectbox('Karşılaştırma yılı',ys[1:][::-1],key='y'+mode)
+    x=a.selectbox('Referans yılı',[i for i in ys if i<y][::-1],key='x'+mode)
+    if 'ERA5' in mode:
+        limit=int(m[m.yil==y].ayno.max())
+        lo,hi=st.select_slider('Ortak aylar',range(1,limit+1),value=(1,limit),format_func=lambda v:months[v-1],key='range'+str(limit))
+        d=m[m.yil.isin([x,y])&m.ayno.between(lo,hi)].copy()
+        d['oran']=d.yuksek/d.saat*100
+        f=go.Figure()
+        for yr,color in [(x,BLUE),(y,ACCENT)]:
+            g=d[d.yil==yr]
+            f.add_bar(x=[months[i-1] for i in g.ayno],y=g.oran,name=str(yr),marker_color=color,text=[fmt(t)+'%' for t in g.oran],textposition='auto')
+        st.markdown('**50 puan ve üzerindeki saatlerin aylık payı (%)**')
+        f.update_yaxes(range=[0,100])
+        chart(f,'era_years')
+        s=d.groupby('yil')[['yuksek','saat']].sum()
+        v=100*s.yuksek/s.saat
+        note(f'{place} • {x} %{fmt(v[x])}  ·  {y} %{fmt(v[y])}  ·  Fark {fmt(v[y]-v[x])} yüzde puan. Her ayın kendi saat sayısı esas alınır.')
+        download(d,'era5_aylar.csv','Aylık karşılaştırmayı indir')
+        return
+    r=data.set_index('yil')
+    items=[]
+    for field,nm,unit_,symbol in [('adet','Yangın sayısı','olay','fire'),('hektar','Yanan alan','ha','pin')]:
+        v,u=r.loc[x,field],r.loc[y,field]
+        diff=pct((u-v)/v*100) if pd.notna(v) and v!=0 and pd.notna(u) else 'Hesaplanamadı'
+        items.extend([(nm+' · '+str(y),fmt(u,0 if field=='adet' else 1) if pd.notna(u) else '—',unit_,'OGM',symbol,BLUE),(nm+' farkı',diff,'',f'{x} → {y}','pulse',ACCENT)])
+    kpis(items)
+    pair(data,'yil',['adet','hektar'],['Yangın sayısı • adet','Yanan orman alanı • ha'],'yr')
+    if mode.startswith('Türkiye'):
+        st.markdown('**Yangınlar hangi nedenlerle çıktı?**')
+        field=st.radio('Ölçü',['Olay sayısı','Yanan alan (ha)'],horizontal=True)
+        f=go.Figure()
+        for yr,color in [(x,BLUE),(y,ACCENT)]:
+            t=causes[causes.yil==yr]
+            v=t['adet' if field=='Olay sayısı' else 'hektar']
+            f.add_bar(y=[n.replace(' / dikkatsizlik /',' / dikkatsizlik<br>/') for n in t.neden],x=v,name=str(yr),orientation='h',text=[fmt(z,0) for z in v],textposition='auto',marker_color=color)
+        chart(f,'causes')
+        data=causes
+    download(data,'orman_yanginlari.csv','OGM verilerini indir')
+    with st.expander('Veri kaynakları'):
+        for row in sources.itertuples():st.markdown(f'[{row.baslik}]({row.url})')
+if sayfa=='Yıllara Göre Analiz':
+    years()
+    st.stop()
+origin='Open-Meteo'
+try:
+    if snapshot:raise ConnectionError()
+    hava=now_data(points).copy()
+    if set(hava.Ilce)!=set(ILCELER.Ilce) or len(hava)!=len(points) or hava[NAMES].isna().any().any():
+        raise ValueError('Eksik veri')
+except Exception:
+    if not national:
+        st.warning('İlçe meteorolojisine erişilemedi. Verileri güncelleyin veya il arşivini inceleyin.')
+        history_plot()
+        st.stop()
+    hava=pd.read_csv(ROOT/'veri'/'ornek_an.csv')
+    origin='Open-Meteo • arşiv örneği'
+    if not snapshot:st.warning('Canlı bağlantı sağlanamadı. 19 Aralık 2026 saat 00.45 TSİ kaydı gösteriliyor.')
+hava['Kapsam']=city
+risk=level(risk_hesapla(hava))
+stamp=str(hava.Veri_Zamani.min()).replace('T',' ')
+status.caption(origin+' • '+stamp+' TSİ')
+top,low=risk.iloc[0],risk.iloc[-1]
+def summary():
+    kpis([('İzlenen '+unit,len(risk),'',city,'pin',BLUE),('Ortalama puan',fmt(risk.Risk_Skoru.mean(),2),'/ 100','Merkez ortalaması','pulse',BLUE)]+
+         [(cap+' riskli '+unit,r.Ilce,'',fmt(r.Risk_Skoru,2)+' · '+r.Risk_Seviyesi,'target',RENKLER[r.Risk_Seviyesi]) for cap,r in [('En yüksek',top),('En düşük',low)]])
+def support():
+    page_header('Kaynak optimizasyonu','Planlanabilir kapasite ve seçili merkezdeki mevcut kaynakları karşılaştırın.')
     with st.container(border=True):
-        st.markdown("**Risk ve meteoroloji**")
-        table(filtered,RISK_COLS)
-
-elif sayfa=="Meteorolojik Analiz":
-    page_header("Meteorolojik analiz","Open-Meteo model verileri · güncel koşulların konumlara göre karşılaştırılması")
-    met_cards(hava)
-    if len(hava)>10:st.caption("Her grafikte ilgili değişkenin en yüksek olduğu 10 nokta gösterilir. Tam liste aşağıdadır.")
-    a,b=st.columns(2,gap="medium")
-    for index,(field,color) in enumerate([("Sicaklik",ACCENT),("Nem",BLUE),("Ruzgar","#49CE92"),("Yagis","#81A8FF")]):
-        with [a,b][index%2],st.container(border=True):
-            st.markdown(f"**{ETIKETLER[field]}**")
-            d=hava.nlargest(10,field).sort_values(field,ascending=True)
-            fig=go.Figure(go.Bar(y=d["Ilce"],x=d[field],orientation="h",marker_color=color,text=[fmt(x,1) for x in d[field]],textposition="auto",hovertemplate="%{y}<br>%{x:.2f}<extra></extra>"))
-            fig.update_layout(showlegend=False,bargap=.45)
-            fig.update_xaxes(title=ETIKETLER[field])
-            fig.update_yaxes(title=None,showgrid=False)
-            chart(fig,"met_"+field,295)
+        a,p=capacity('cap')
+        d=kaynak_optimizasyonu(risk,a,p)
+        left,mid,right=st.columns([1.2,1,1])
+        name=left.selectbox('İncelenen '+unit,sorted(d.Ilce.tolist()),key='at'+city)
+        vehicle=mid.number_input('Merkezde hazır araç',0,a,value=None,placeholder='Adet girin',key=f'v{city}{name}{a}')
+        staff=right.number_input('Merkezde hazır personel',0,p,value=None,placeholder='Kişi girin',key=f'p{city}{name}{p}')
+        st.caption('Hazır sayılar toplam kapasitenin içindeki yerel paydır. Bilinmeyen değeri boş bırakın.')
+    r=d[d.Ilce==name].iloc[0]
+    w=max(r.Risk_Skoru,1)/d.Risk_Skoru.clip(lower=1).sum()
+    def gap(title,local,goal,symbol):
+        return (title,'—' if local is None else max(0,int(goal)-local),'','Mevcut sayı gerekli' if local is None else f'Hazır {local} · Hedef {int(goal)}',symbol,ACCENT)
+    kpis([('Önerilen araç',int(r.Onerilen_Arac),'',f'{name} · {a} araçtan','truck',BLUE),
+        ('Önerilen personel',int(r.Onerilen_Personel),'',f'{name} · {p} kişiden','people',BLUE),
+        gap('Araç açığı',vehicle,r.Onerilen_Arac,'truck'),gap('Personel açığı',staff,r.Onerilen_Personel,'people')])
+    note(f'{name} • {fmt(r.Risk_Skoru,2)} puan ({r.Risk_Seviyesi.lower()}) · {len(d)} merkezde {int(r.Oncelik_Sirasi)}. sıra. Ağırlık payı %{fmt(100*w,2)}. Kesirli hedef {fmt(w*a,2)} araç ve {fmt(w*p,2)} kişi. Çözücü tüm merkezlerin toplam sapmasını en aza indirir.')
+    st.caption('Açık, hedefin hazır sayıyı aşan kısmıdır. Araç ve personel ayrı hesaplanır. Sevkten önce ekip bütünlüğünü, yol süresini ve diğer merkezlerin rezervini kontrol edin.')
     with st.container(border=True):
-        st.markdown("**Meteorolojik veri tablosu**")
-        table(hava,["Ilce","Sicaklik","Nem","Ruzgar","Ruzgar_Yonu","Yagis","Veri_Zamani","Enlem","Boylam"])
-
-elif sayfa=="Kaynak Optimizasyonu":
-    page_header("Kaynak optimizasyonu","Risk ağırlıklı karma tamsayılı doğrusal programlama (MILP) · varsayımsal kapasite")
+        place=name if national else city
+        st.markdown('**'+place+' • Yazın mı, kışın mı daha fazla hazırlık gerekir?**')
+        summer,winter=season(monthly,place)
+        l,t=st.columns([1,1.25])
+        with l:mini(['Yaz','Kış'],[summer,winter],'Yüksek puanlı saatlerin payı','seasons',[ACCENT,BLUE],1,180,'%')
+        with t:
+            st.markdown('**2023–2025 · İl merkezi**')
+            st.write(f'Yaz %{fmt(summer,2)} · Kış %{fmt(winter,2)}')
+            if abs(summer-winter)<0.01:st.write('Mevsim önceliği için belirgin bir fark yok.')
+            else:st.write(f'{"Yaz" if summer>winter else "Kış"} döneminde pay {fmt(abs(summer-winter),2)} yüzde puan daha yüksek. Bu dönemin vardiya ve izin planını önce inceleyin.')
+            st.caption('Haziran–ağustos ile aralık, ocak ve şubat karşılaştırılır. Kadro artışı için yerel iş yükü ve nöbet verisi gerekir.')
+        z=provinces[provinces.il==place].sort_values('yil')
+        st.caption(f'{place} ili • OGM kayıtları, olay sayısı ve yanan alan. Tarihsel bağlam sağlar, dağıtım ağırlığına katılmaz.')
+        pair(z,'yil',['adet','hektar'],['Yangın sayısı','Yanan alan (ha)'],'local')
+    st.markdown('### Öncelik sırasına göre dağılım')
+    subset=pages(d,'allocation')
+    pair(subset,'Ilce',['Onerilen_Arac','Onerilen_Personel'],['Önerilen araç','Önerilen personel'],'resource')
     with st.container(border=True):
-        st.markdown("**Kapasite ayarları**")
-        arac,personel=capacities("resources")
-        st.caption("Araç ve personel bağımsız olarak dağıtılır; gerçek envanter bilgisi değildir.")
-    try:
-        result=kaynak_optimizasyonu(risk,arac,personel)
-    except Exception as err:
-        analysis_error("Optimizasyon tamamlanamadı",err)
-    a_total=int(result["Onerilen_Arac"].sum())
-    p_total=int(result["Onerilen_Personel"].sum())
-    kpis([
-        ("Dağıtılan araç",a_total,f"/ {arac}","Belirlenen kapasite","truck",BLUE),
-        ("Dağıtılan personel",p_total,f"/ {personel}","Belirlenen kapasite","people","#49CE92"),
-        ("Öncelikli "+unit,result.iloc[0]["Ilce"],"",f"{fmt(result.iloc[0]['Risk_Skoru'],2)} / 100","target",ACCENT),
-        ("Kullanılmayan araç",arac-a_total,"",f"Kalan personel: {personel-p_total}","check",RENKLER["Düşük"]),
-    ])
+        st.markdown('**Araç dağılımı • Harita**')
+        map_view(d,'resource_map',True)
+    export=d[RESOURCE_COLS].rename(columns=ETIKETLER)
+    download(export,city+'_kaynak.csv','Dağılımı indir')
+def scenario():
+    page_header('Senaryo analizi','Hava koşulları değişirse hangi merkezde puan ve kaynak payı değişir?')
+    presets={'Özel / değişiklik yok':(0,0,0,0),'Sıcak ve kuru hava':(25,-50,40,0),'Yağışlı ve serin hava':(-5,20,-10,5)}
     with st.container(border=True):
-        st.markdown("**Hangi noktaya kaç araç öneriliyor?**")
-        legend()
-        uncovered=result[(result.Risk_Skoru>=50)&((result.Onerilen_Arac==0)|(result.Onerilen_Personel==0))]
-        if not uncovered.empty:
-            with st.expander(f'{len(uncovered)} yüksek veya kritik noktaya araç ya da personel ayrılamadı'):
-                st.write(', '.join(uncovered.Ilce))
-        map_view(result,"resource_map",resources=True,height=430)
-        st.caption("İşaretlerdeki sayılar noktaya önerilen araç miktarıdır. Ayrıntılar için işarete tıklayın.")
-    resource_charts(result,"res_")
-    with st.container(border=True):
-        st.markdown("**Önerilen dağılım tablosu**")
-        df=table(result,RESOURCE_COLS)
-        download(df.assign(Kapsam=city),f"{city}_kaynak_optimizasyonu.csv","Kaynak dağılımını indir (CSV)","res_dl")
-    note("Bu model gerçek istasyon konumu, yolculuk süresi veya ekip büyüklüğünü hesaba katmaz. Operasyonel sevk planı değildir.")
-
-elif sayfa=="Senaryo Analizi":
-    page_header("Senaryo analizi","Varsayımsal hava koşullarında risk ve kaynak dağılımının nasıl değiştiğini inceleyin.")
-    presets={"Özel / değişiklik yok":(0,0,0,0),"Sıcak ve kuru hava":(25,-50,40,0),"Yağışlı ve serin hava":(-5,20,-10,5)}
-    with st.container(border=True):
-        st.markdown("**Senaryo parametreleri**")
         preset=st.selectbox("Hazır senaryo",list(presets),key="scenario_preset")
         t,h,w,p=presets[preset]
         a,b=st.columns(2)
@@ -602,55 +527,71 @@ elif sayfa=="Senaryo Analizi":
         dh=b.slider("Nem değişimi (yüzde puan)",-100,100,h,key="h_"+preset)
         dw=a.slider("Rüzgâr değişimi (km/h)",-60,100,w,key="w_"+preset)
         dp=b.slider("Yağış değişimi (mm)",-20,20,p,key="p_"+preset)
-        st.divider()
-        arac,personel=capacities("scenario")
-        st.caption("Değişiklikler mevcut meteorolojik verilere uygulanır; kaynak verileri değiştirilmez.")
-    try:
-        result=senaryo_analizi(hava,dt,dh,dw,dp,arac,personel)
-    except Exception as err:
-        analysis_error("Senaryo hesaplanamadı",err)
-    diff=result["Risk_Degisimi"].mean()
-    kpis([
-        ("Mevcut ortalama risk",fmt(result["Mevcut_Risk"].mean(),2),"/ 100","Başlangıç koşulları","pulse",BLUE),
-        ("Senaryo ortalama risk",fmt(result["Risk_Skoru"].mean(),2),"/ 100",f"{'+' if diff>0 else ''}{fmt(diff,2)} puan değişim","pulse",ACCENT if diff>0 else RENKLER["Düşük"]),
-        ("Kritik riskli "+unit,int((result["Risk_Seviyesi"]=="Kritik").sum()),unit,"Senaryo sonucu","alert",RENKLER["Kritik"]),
-        ("Öncelikli "+unit,result.iloc[0]["Ilce"],"",f"{fmt(result.iloc[0]['Risk_Skoru'],2)} / 100","target",ACCENT),
-    ])
+        v,k=capacity('scenario')
+    result=level(senaryo_analizi(hava,dt,dh,dw,dp,v,k))
+    result['Yuzde']=100*result.Risk_Degisimi/result.Mevcut_Risk.replace(0,np.nan)
+    base=kaynak_optimizasyonu(risk,v,k)
+    for f in ['Onerilen_Arac','Onerilen_Personel']:result['Once_'+f]=result.Ilce.map(base.set_index('Ilce')[f])
+    mean=result.Risk_Skoru.mean()
+    diff=result.Risk_Degisimi.mean()
+    leader=result.loc[result.Risk_Degisimi.abs().idxmax()]
+    kpis([('Başlangıç',fmt(risk.Risk_Skoru.mean(),2),'/ 100','Ortalama puan','pulse',BLUE),('Senaryo',fmt(mean,2),'/ 100','Ortalama puan','pulse',ACCENT),('Ortalama fark',fmt(diff,2),'puan','Senaryo − başlangıç','target',ACCENT),('En büyük mutlak fark',leader.Ilce if leader.Risk_Degisimi else 'Değişim yok','',fmt(leader.Risk_Degisimi,2)+' puan','pin',BLUE)])
     with st.container(border=True):
-        st.markdown("**Mevcut ve senaryo risk karşılaştırması**")
-        compare=result[["Ilce","Mevcut_Risk","Risk_Skoru"]].rename(columns={"Mevcut_Risk":"Mevcut","Risk_Skoru":"Senaryo"})
-        if len(compare)>10:
-            st.caption("Mutlak puan değişimi en yüksek 10 nokta • Tüm noktalar haritada ve tabloda")
-            compare=compare.loc[result.Risk_Degisimi.abs().nlargest(10).index]
-        fig=px.bar(compare,x="Ilce",y=["Mevcut","Senaryo"],barmode="group",range_y=[0,100],color_discrete_sequence=[BLUE,ACCENT],labels={"Ilce":label,"value":"Risk skoru","variable":"Koşul"})
-        fig.update_xaxes(title=None,tickangle=-25)
-        chart(fig,"scenario_compare",330)
-    with st.container(border=True):
-        st.markdown("**Hangi noktanın puanı ne kadar değişiyor?**")
+        st.markdown('**Puan değişimi • %**')
+        st.caption('Yüzde = 100 × puan farkı / başlangıç puanı. Başlangıç sıfırsa yüzde tanımsızdır. Nokta ayrıntısında puan farkı da görünür.')
+        ordered=result.sort_values('Risk_Degisimi',key=lambda z:z.abs(),ascending=False,kind='stable')
+        mode=st.radio('Harita kapsamı',['En büyük 10 fark','Tüm noktalar'],horizontal=True)
+        view=ordered.head(10) if mode.startswith('En') else ordered
+        if len(view)>14 and national:st.caption('Noktaya gelerek yüzdeyi görün. Kırmızı artış, yeşil düşüş, mavi sabit puandır.')
+        map_view(view,'scenario_map')
+    st.markdown('### Başlangıç ve senaryo')
+    sample=pages(ordered,'scenario_page')
+    for i,(before,after,title) in enumerate([('Mevcut_Risk','Risk_Skoru','Puan'),('Once_Onerilen_Arac','Onerilen_Arac','Araç sayısı'),('Once_Onerilen_Personel','Onerilen_Personel','Personel sayısı')]):
+        with st.container(border=True):
+            st.markdown('**'+title+' • Puan farkının büyüklüğüne göre sıralı**')
+            f=go.Figure()
+            for field,color,nm in [(before,BLUE,'Başlangıç'),(after,ACCENT,'Senaryo')]:
+                f.add_bar(x=sample.Ilce,y=sample[field],name=nm,marker_color=color,text=[fmt(y,1 if i==0 else 0) for y in sample[field]],textposition='auto')
+            f.update_yaxes(rangemode='tozero')
+            chart(f,'comparison'+str(i),275)
+    download(result.rename(columns=ETIKETLER),city+'_senaryo.csv','Senaryo sonuçlarını indir')
+    note('Hazır senaryolar varsayımsal stres testleridir. Değişimler tahmin veya sevk talimatı olarak kullanılmaz.')
+if sayfa=='Genel Bakış':
+    page_header('Genel bakış','Merkez puanlarını karşılaştırın ve hazırlık dönemini seçin.')
+    summary()
+    history_plot()
+    l,r=st.columns([1.45,1])
+    with l,st.container(border=True):
+        st.markdown('**En yüksek puanlı merkezler**')
+        ranked_chart(risk,'ranking',350)
+    with r,st.container(border=True):
+        st.markdown('**Risk dağılımı**')
+        distribution(risk,'classes')
         legend()
-        st.caption('↑ Artış   •   ↓ Düşüş   •   – Sabit   •   Çerçeve yeni risk sınıfı. Puan farkı için işarete dokunun.' if national else 'Etiket puan farkını, çerçeve yeni risk sınıfını gösterir.')
-        crossed=result[(result.Mevcut_Risk<75)&(result.Risk_Skoru>=75)]
-        if len(crossed):
-            with st.expander(f'{len(crossed)} nokta kritik eşiğe ulaştı'): st.write(', '.join(crossed.Ilce))
-        map_view(result,"scenario_map",height=430)
+elif sayfa=='Yangın Risk Haritası':
+    page_header('Yangın risk haritası','Daireler merkez puanlarını gösterir. Üstteki değerler seçilen kapsamın tamamına aittir.')
+    summary()
     with st.container(border=True):
-        st.markdown("**Senaryo sonuçları ve kaynak dağılımı**")
-        st.caption(f"Dağıtılan araç: {int(result['Onerilen_Arac'].sum())} / {arac} · Personel: {int(result['Onerilen_Personel'].sum())} / {personel}")
-        baseline=kaynak_optimizasyonu(risk,arac,personel).set_index('Ilce')
-        for k,colname in [('Onerilen_Arac','Araç farkı'),('Onerilen_Personel','Personel farkı')]:
-            result[colname]=result[k]-result.Ilce.map(baseline[k])
-        df=table(result,SCENARIO_COLS+['Araç farkı','Personel farkı'])
-        download(df.assign(Kapsam=city),f"{city}_senaryo_analizi.csv","Senaryo sonuçlarını indir (CSV)","scenario_dl")
-    note("Varsayımsal senaryo meteorolojik tahmin veya gerçek operasyonel sevk planı değildir.")
-
+        levels=st.segmented_control('Risk sınıfı',LEVELS,selection_mode='multi',default=LEVELS,label_visibility='collapsed')
+        legend()
+        filtered=risk[risk.Risk_Seviyesi.isin(levels)]
+        if filtered.empty:st.info('Bu sınıflarda merkez yok.')
+        else:
+            map_view(filtered,'risk_map',height=465)
+            st.markdown('**Filtrelenen merkezler • 100 üzerinden puan**')
+            ranked_chart(pages(filtered,'rankpage'),'risk_ranking')
+elif sayfa=='Kaynak Optimizasyonu':
+    support()
+elif sayfa=='Senaryo Analizi':
+    scenario()
 elif sayfa=="Raporlar":
-    page_header("Raporlar","Güncel koşulları ve belirlediğiniz kaynak kapasitesini tek Excel çalışma kitabında dışa aktarın.")
+    page_header("Raporlar","Seçili koşulları ve belirlediğiniz kaynak kapasitesini tek Excel çalışma kitabında dışa aktarın.")
     with st.container(border=True):
         st.markdown("**Rapor kapsamı · kaynak kapasitesi**")
-        arac,personel=capacities("report")
+        arac,personel=capacity("report")
     try:
         resources=kaynak_optimizasyonu(risk,arac,personel)
-        file=excel_raporu(hava,risk,resources)
+        file=excel_raporu(hava,risk,resources,source=origin)
         wb=load_workbook(BytesIO(file) if isinstance(file,(bytes,bytearray)) else file)
         for sheet in wb:
             for row in sheet.iter_rows():
@@ -667,7 +608,7 @@ elif sayfa=="Raporlar":
         analysis_error("Excel raporu oluşturulamadı",err)
     kpis([
         ("İzlenen "+unit,len(risk),"","Rapor kapsamı","pin",BLUE),
-        ("Ortalama risk",fmt(risk["Risk_Skoru"].mean(),2),"/ 100","Güncel model sonucu","pulse",ACCENT),
+        ("Ortalama risk",fmt(risk["Risk_Skoru"].mean(),2),"/ 100","Model sonucu","pulse",ACCENT),
         ("Toplam araç",int(resources["Onerilen_Arac"].sum()),"","Varsayımsal kapasite","truck",BLUE),
         ("Toplam personel",int(resources["Onerilen_Personel"].sum()),"","Varsayımsal kapasite","people",RENKLER["Düşük"]),
     ])
@@ -688,3 +629,7 @@ elif sayfa=="Raporlar":
         st.caption("Rapor mevcut koşulları içerir; senaryo sonuçları ayrı CSV dosyası olarak indirilir.")
 
 html('<div class="gf-footer">GeoFire-DSS · Akademik karar destek prototipi. Risk skoru doğrulanmış yangın olasılığı değildir.</div>')
+if sayfa=='Raporlar':
+    with st.expander('Veritabanı • ER diyagramı'):
+        st.image(str(ROOT/'veri'/'ER.png'),width='stretch')
+        st.download_button('ER diyagramını indir',(ROOT/'GeoFire_ER.pdf').read_bytes(),'GeoFire_ER.pdf','application/pdf')

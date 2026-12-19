@@ -2,9 +2,9 @@ from io import BytesIO
 import pandas as pd
 from openpyxl.styles import Font,PatternFill,Alignment
 from openpyxl.utils import get_column_letter
-def excel_raporu(hava,risk,kaynak):
+def excel_raporu(hava,risk,kaynak,source="Open-Meteo"):
     cikti=BytesIO()
-    ozet=pd.DataFrame({"Gösterge":["Proje","Geliştirici","Pilot Bölge","İzlenen İlçe Sayısı","Ortalama Risk Skoru","En Riskli İlçe","Kritik İlçe Sayısı","Toplam Araç","Toplam Personel","Veri Zamanı","Veri Kaynağı","Model Türü"],"Değer":["GeoFire-DSS","Beytullah Hurmanlı","İzmir",len(risk),round(risk["Risk_Skoru"].mean(),2),risk.iloc[0]["Ilce"],int((risk["Risk_Seviyesi"]=="Kritik").sum()),int(kaynak["Onerilen_Arac"].sum()),int(kaynak["Onerilen_Personel"].sum()),str(hava["Veri_Zamani"].iloc[0]),"Open-Meteo","Deneysel akademik karar destek modeli"]})
+    ozet=pd.DataFrame({"Gösterge":["Proje","Geliştirici","Çalışma Alanı","İzlenen İlçe Sayısı","Ortalama Risk Skoru","En Riskli İlçe","En Düşük Puanlı İlçe","Toplam Araç","Toplam Personel","Veri Zamanı","Veri Kaynağı","Model Türü"],"Değer":["GeoFire-DSS","Beytullah Hurmanlı","İzmir",len(risk),round(risk["Risk_Skoru"].mean(),2),risk.iloc[0]["Ilce"],risk.iloc[-1]["Ilce"],int(kaynak["Onerilen_Arac"].sum()),int(kaynak["Onerilen_Personel"].sum()),str(hava["Veri_Zamani"].iloc[0]),source,"Deneysel akademik karar destek modeli"]})
     with pd.ExcelWriter(cikti,engine="openpyxl") as writer:
         for df,name in [(ozet,"Yönetici Özeti"),(hava,"Meteorolojik Veriler"),(risk,"Yangın Risk Analizi"),(kaynak,"Kaynak Optimizasyonu")]:
             df.to_excel(writer,sheet_name=name,index=False)

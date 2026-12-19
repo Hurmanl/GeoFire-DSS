@@ -1,40 +1,58 @@
-# GeoFire-DSS
+# GeoFire-DSS 5.0
 
 **CBS Tabanlı Dinamik Yangın Risk Analizi ve Kaynak Optimizasyon Karar Destek Sistemi**
 
 Beytullah Hurmanlı · Dokuz Eylül Üniversitesi · Yönetim Bilişim Sistemleri · YBS 3015
 
-GeoFire-DSS, Türkiye’nin 81 il merkezindeki meteorolojik koşulları karşılaştırır. Kullanıcı belirlediği araç ve personel kapasitesinin puanlara göre nasıl dağıldığını haritada inceleyebilir. İlçe detayına geçildiğinde dağılım seçili noktalar için yeniden hesaplanır.
+## Başlatma
 
-## Kurulum
-
-Python 3.12 veya daha yeni bir sürümle proje klasöründe PowerShell açın.
+Windows üzerinde Git ve Python 3.12 veya daha yeni bir sürüm gerekir. İlk kurulum için PowerShell'de şu komutları çalıştırın.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m streamlit run GeoFire_TR.py --server.port 8504
+git clone https://github.com/Hurmanl/GeoFire-DSS.git "$HOME\GeoFire-GitHub"
+& "$HOME\GeoFire-GitHub\GitHub_Baslat.cmd"
 ```
 
-[Uygulamayı açın](http://localhost:8504). Windows’ta sonraki açılışlar için Turkiye_Baslat.cmd kullanılabilir. Meteoroloji, arşiv ve harita hizmetleri internet bağlantısı gerektirir.
+Sonraki açılışlarda **GitHub_Baslat.cmd** dosyasına çift tıklayın. Bu dosya GitHub'daki main dalını denetler. Yalnız **E** ile onay verdiğinizde yeni sürüme geçer. **H** ile mevcut sürümü açar. Yerel kod değişiklikleri veya farklı bir dal varsa güncellemeyi atlar. GitHub kontrolü olmadan çalışmak için **Turkiye_Baslat.cmd** dosyasını açın. Sunucuyu kapatmak için terminalde Ctrl+C kullanın.
 
-## Örnek inceleme
+İlk kurulumda internet gerekir. Ayarlarınızı yalnızca yerel `.streamlit/secrets.toml` içinde tutun. Git ile sürüm güncellemek MySQL tablolarınızı değiştirmez.
 
-1. Risk haritasında il merkezlerinin puanlarını ve hava verilerini inceleyin.
-2. Kaynak optimizasyonunda kapasite belirleyip önerilen dağılımı kontrol edin.
-3. Senaryo analizinde sıcaklık veya nemi değiştirerek puan ve tahsis farklarını karşılaştırın.
-4. Yıl karşılaştırmasında bir konum ve iki yıl seçin. Aynı takvim saatleri eşleştirilir ve 29 Şubat dışarıda bırakılır.
-5. Güncel verileri Excel, senaryo sonuçlarını CSV olarak indirin.
+Alternatif olarak proje dizininde bir sanal ortam açıp aşağıdaki komutları çalıştırın.
 
-## Model ve sınırlar
+```shell
+python -m pip install -r requirements.txt
+python kontrol.py
+python -m streamlit run GeoFire_TR.py --server.port 8504 --server.address 127.0.0.1
+```
 
-Sıcaklık, düşük nem, rüzgâr ve yağış azlığı için normalize edilen puanlara sırasıyla %35, %30, %25 ve %10 ağırlık verilir. SciPy MILP çözücüsü araç ve personel için ayrı ayrı çalışır. Kapasitenin tamamını dağıtırken oransal hedeflerden toplam mutlak sapmayı en aza indirir.
+[Arayüz](http://127.0.0.1:8504) · [Kurulum ve sunum provası](KURULUM.txt) · [ER diyagramı](GeoFire_ER.pdf)
 
-Bu akademik prototipte katsayılar deneyseldir. Puanlar yangın çıkma olasılığı veya resmî uyarı olarak yorumlanamaz. Merkez noktaları il yüzeyini temsil etmez. Önerilerde yol süresi ve ekip kısıtları bulunmaz. Saatlik eşik takibi ekran yenilendiğinde çalışır.
+## Karar soruları
 
-## Kaynaklar
+- Genel Bakış, 81 merkezdeki puanları ve seçilen il merkezinin 6–12 aylık geçmişini gösterir. Uzun dönem görünümü bir tahmin değildir.
+- Yangın Risk Haritası, düşük (0–24,99), orta (25–49,99) ve yüksek (50–100) puanları gösterir. Filtreler harita ve grafiğe uygulanır. Mevcut sayısal puan ve dağıtım fonksiyonları korunmuştur.
+- Kaynak Optimizasyonu, planlanabilir kapasiteyi ve hedef dağılımı karşılaştırır. Hazır kaynaklar girilirse merkezdeki hedef açığını hesaplar. Yaz ve kış karşılaştırması ile yerel geçmiş kararın bağlamını açıklar.
+- Senaryo Analizi, en fazla değişen merkezleri, yüzdeleri ve tahsis farklarını gösterir. Başlangıç puanı sıfır ise yüzde hesaplanmaz.
+- Yıllara Göre Analiz, OGM toplamlarını, il verisini ve aylık ERA5 göstergelerini ayrı işler.
+- Raporlar, dört sayfalık Excel çalışma kitabını ve ER diyagramını sunar. Senaryo, dağıtım ve tarihsel karşılaştırmalar kendi sayfalarından CSV olarak indirilebilir.
 
-- [Open-Meteo](https://open-meteo.com/) ve [ERA5 arşivi](https://open-meteo.com/en/docs/historical-weather-api)
-- [Türkiye API](https://turkiyeapi.dev/api/v1/provinces) ile il merkezleri ve ilçe adları
-- [GeoNames Türkiye](https://download.geonames.org/export/dump/TR.zip) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · İlçe merkezleri adlara göre eşleştirildi ve koordinatlar yuvarlandı. İzmir pilotundaki 10 nokta korundu.
-- [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright)
+## SQL ve veri sözlüğü
+
+[GeoFire.sql](GeoFire.sql) bir kez phpMyAdmin üzerinden içe aktarılır. `.streamlit/ornek.toml` dosyasını `.streamlit/secrets.toml` adıyla kopyalayarak bağlantıyı yapılandırın. Yalnız SELECT izni yeterlidir. Parolayı paylaşmayın. MySQL/MariaDB kullanıldığında altı arşiv tablosu buradan okunur. Yerel CSV yedeği ile aynı şema kullanılır. Uygulama arşive veri yazmaz.
+
+| Tablo | Kayıt | Anlam |
+|---|---:|---|
+| kaynak | 7 | Veri yayını ve URL |
+| il | 81 | İBBS kodu, adı ve merkez koordinatları |
+| aylik_risk | 3.807 | İl ve ay başına ortalama puan, toplam saat ve ≥50 puanlı saat |
+| il_yangin | 324 | 2021–2024 döneminde il ve yıl başına olay sayısı ve hektar |
+| neden | 4 | Ulusal OGM neden grupları |
+| turkiye_yangin | 20 | 2021–2025 döneminde yıl ve neden başına olay sayısı ve hektar |
+
+## Veri üretimi ve sınırlar
+
+- [OGM](https://www.ogm.gov.tr/tr/e-kutuphane/resmi-istatistikler) il tabloları yıllık yayınlardaki iki sütun grubunun il koduna göre birleştirilmesiyle oluşturuldu. Kısa çizgiler eksik değerdir. Ulusal seri OGM 2025 faaliyet raporunun 16 ve 17. tablolarına dayanır. İndirme adresleri [kaynak.csv](veri/kaynak.csv) içindedir.
+- [Open-Meteo, ERA5](https://open-meteo.com/en/docs/historical-weather-api) verisinden 01.01.2023–30.11.2026 tarihleri arasında Europe/Istanbul saat diliminde her il merkezine ait 34.320 kayıt işlendi. Saatlik sıcaklık, bağıl nem, rüzgâr hızı ve yağış `risk_hesapla` fonksiyonuna gönderildi. Aylık tablodaki puan, iki ondalığa yuvarlanan saatlik skorların dört ondalıklı ortalamasıdır. Yüksek payı = 100 × yüksek puanlı saat sayısı / toplam saat. Dönemlere kendi takvim saatleriyle bakılır. Yaz ve kış karşılaştırması 2023–2025 takvim yıllarındaki haziran–ağustos ile aralık, ocak ve şubat aylarına dayanır.
+- [Open-Meteo](https://open-meteo.com/en/docs) model çıktıları istasyon gözlemi sayılmaz. Güncel ve saatlik yağışın zaman aralıkları farklı olabilir. Sabit örneğin kaynağı 19.12.2026 saat 00.45 TSİ tarihli ulusal uygulama dışa aktarımıdır. Veriler Open-Meteo atfıyla kullanılmıştır. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Türkiye API](https://turkiyeapi.dev/api/v1/provinces), [GeoNames TR](https://download.geonames.org/export/dump/TR.zip) (CC BY 4.0, ad eşleştirmesi ve koordinat yuvarlama), [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright). İzmir pilotundaki 10 nokta korunmuştur. Merkez noktaları il ve ilçe sınırlarını göstermez.
+- Puanlar deneysel göstergelerdir. Geçmiş olay sayısı ve mevsim bilgisi bugünkü puana eklenmez. Varsayımsal kapasiteyi gerçek envanterle değiştirin. Model tüm kapasiteyi dağıtır, personel ve aracı bağımsız çözer. Yol süresi, ekip bileşimi, istasyon, rezerv ve maliyet kısıtları dahil değildir. Sonuçlar resmî uyarı veya otomatik sevk planı olarak kullanılmamalıdır.
