@@ -374,9 +374,24 @@ def pickplace(key):
         st.caption(city+' • Geçmiş veriler il merkezine ve il geneline aittir. İlçe geçmişi olarak kullanılamaz.')
         return city
     return st.selectbox('İl merkezi',sorted(monthly.il.unique()),key=key)
+def risk_bars(labels, scores, key):
+    """Show comparable scores, with ties determined at the displayed precision."""
+    values=[round(float(v),1) for v in scores]
+    best=max(values)
+    colors=[ACCENT if v==best and best>min(values) else BLUE for v in values]
+    fig=go.Figure(go.Bar(
+        x=labels, y=values, marker_color=colors, marker_cornerradius=4,
+        text=[fmt(v,1) for v in values], textposition='outside',
+        textfont=dict(size=14,color=TEXT), cliponaxis=False,
+        hovertemplate='%{x}<br>%{text} / 100 puan<extra></extra>'))
+    fig.update_layout(showlegend=False,bargap=.35 if len(labels)>2 else .52)
+    fig.update_xaxes(type='category',showgrid=False,fixedrange=True,tickangle=0,dtick=1)
+    fig.update_yaxes(range=[0,100],tickvals=[0,25,50,75,100],fixedrange=True)
+    chart(fig,key,270)
+    return values
+
 def history_plot():
     with st.container(border=True):
-        st.markdown('**Hangi aylarda hazırlık ihtiyacı artıyor?**')
         a,b,c=st.columns([1.4,1,1])
         with a:place=pickplace('histcity')
         n=b.selectbox('Dönem uzunluğu',range(6,13),index=6,format_func=lambda v:f'{v} ay')
@@ -384,14 +399,39 @@ def history_plot():
         end=c.selectbox('Son ay',list(data.ay.iloc[n-1:])[::-1],format_func=tag)
         d=data[data.ay<=end].tail(n).copy()
         d['oran']=100*d.yuksek/d.saat
-        peak=d.loc[d.oran.idxmax()]
-        if peak.oran>0:st.markdown(f"**{place} · {tag(peak.ay)}** en yüksek paya sahip. Puanın 50’ye ulaştığı veya geçtiği saatlerin oranı **%{fmt(peak.oran)}**.")
-        else:st.write('Seçilen dönemde 50 puana ulaşan saat yok.')
-        val=st.radio('Gösterge',['Yüksek puanlı saatlerin payı','Aylık ortalama puan'],horizontal=True,label_visibility='collapsed')
-        col='oran' if val.startswith('Yüksek') else 'puan'
-        mini([tag(t) for t in d.ay],d[col],val,'monthly', [ACCENT if x==d[col].max() else BLUE for x in d[col]],1,254,'%' if col=='oran' else '')
-        st.caption('ERA5 • Tamamlanmış aylar, Ocak 2023 – Kasım 2026. Turuncu en büyük değeri gösterir. Bu grafik geçmiş koşulları özetler.')
+        st.markdown(f'**{place} · Aylık ortalama risk puanı**')
+        st.markdown(f"""<style>
+        .st-key-monthly_view {{overflow-x:auto}}
+        .st-key-monthly_view > div {{min-width:{n*52+44}px}}
+        </style>""",unsafe_allow_html=True)
+        with st.container(key='monthly_view'):
+            scores=risk_bars([tag(t).replace(' ','<br>') for t in d.ay],d.puan,'monthly')
+        names='Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık'.split()
+        peaks=[f'{names[t.month-1]} {t.year}' for t,v in zip(d.ay,scores) if v==max(scores)]
+        if len(peaks)==n:
+            st.write(f'Tüm ayların ortalaması **{fmt(max(scores))} puan**.')
+        else:
+            period=', '.join(peaks[:-1])+' ve '+peaks[-1] if len(peaks)>1 else peaks[0]
+            st.write(f'En yüksek ortalama **{fmt(max(scores))} puan** · {period}')
         download(d[['il','ay','puan','oran']].round(2),place+'_aylik.csv','Aylık veriyi indir')
+
+    with st.container(border=True):
+        st.markdown(f'**{place} · Yaz ve kış ortalamaları**')
+        st.caption('2023–2025 ortalaması · Ay seçimi yalnızca üstteki grafiği değiştirir.')
+        history=data[data.ay.dt.year.isin([2023,2024,2025])]
+        seasons=[history[history.ay.dt.month.isin(group)] for group in ([6,7,8],[12,1,2])]
+        if not all(len(group)==9 and group.ay.nunique()==9 and group.puan.notna().all()
+                   and (group.saat>0).all() for group in seasons):
+            st.info('Yaz ve kışı karşılaştırmak için yeterli veri yok.')
+            return
+        means=[np.average(group.puan,weights=group.saat) for group in seasons]
+        summer,winter=risk_bars(['Yaz<br>Haziran – Ağustos','Kış<br>Aralık – Şubat'],means,'seasonal_scores')
+        if summer==winter:
+            st.write(f'Yaz ve kış ortalaması **{fmt(summer)} puan**.')
+        else:
+            higher,lower=('Yaz','kış') if summer>winter else ('Kış','yaz')
+            st.write(f'**{higher}** ortalaması {lower} ortalamasından **{fmt(abs(summer-winter))} puan** yüksek.')
+
 def pages(d,key):
     n=len(d)
     if n<=10:return d
@@ -563,7 +603,7 @@ def scenario():
     download(result.rename(columns=ETIKETLER),city+'_senaryo.csv','Senaryo sonuçlarını indir')
     note('Hazır senaryolar varsayımsal stres testleridir. Değişimler tahmin veya sevk talimatı olarak kullanılmaz.')
 if sayfa=='Genel Bakış':
-    page_header('Genel bakış','Merkez puanlarını karşılaştırın ve hazırlık dönemini seçin.')
+    page_header('Genel bakış','Puan 100’e yaklaştıkça hava koşullarına bağlı yangın riski artar.')
     history_plot()
     l,r=st.columns([1.45,1])
     with l,st.container(border=True):
