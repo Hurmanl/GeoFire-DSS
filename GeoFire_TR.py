@@ -558,7 +558,6 @@ def scenario():
     note('Hazır senaryolar varsayımsal stres testleridir. Değişimler tahmin veya sevk talimatı olarak kullanılmaz.')
 if sayfa=='Genel Bakış':
     page_header('Genel bakış','Merkez puanlarını karşılaştırın ve hazırlık dönemini seçin.')
-    summary()
     history_plot()
     l,r=st.columns([1.45,1])
     with l,st.container(border=True):
