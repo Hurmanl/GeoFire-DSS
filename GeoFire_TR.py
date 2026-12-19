@@ -164,8 +164,8 @@ def chart(fig, key, height=315):
     fig.update_yaxes(gridcolor="#29394D", zerolinecolor="#3D5066", tickfont=dict(color=MUTED), title_font=dict(color=MUTED), automargin=True, showline=False)
     st.plotly_chart(fig, theme=None, width="stretch", key=key, config={"displayModeBar":False,"responsive":True})
 
-def ranked_chart(data, key, height=390):
-    d=data.nlargest(10,"Risk_Skoru").sort_values("Risk_Skoru",ascending=True)
+def ranked_chart(data, key, height=390, *, scrollable=False):
+    d=data.sort_values("Risk_Skoru",ascending=False,kind="stable").iloc[::-1]
     fig=go.Figure(go.Bar(
         x=d["Risk_Skoru"],y=d["Ilce"],orientation="h",marker_color=d["Risk_Seviyesi"].map(RENKLER),
         text=[fmt(v,1) for v in d["Risk_Skoru"]],textposition=["inside" if v>=88 else "outside" for v in d["Risk_Skoru"]],insidetextfont=dict(color=BG),outsidetextfont=dict(color=TEXT),cliponaxis=False,
@@ -174,6 +174,12 @@ def ranked_chart(data, key, height=390):
     fig.update_xaxes(range=[0,100],tickvals=[0,25,50,75,100],title="Risk skoru / 100")
     fig.update_yaxes(title=None,showgrid=False)
     fig.update_layout(bargap=.46,showlegend=False)
+    if scrollable:
+        fig.update_xaxes(fixedrange=True,side="top",title=None)
+        fig.update_yaxes(fixedrange=True,dtick=1,type="category")
+        with st.container(height=height,border=False):
+            chart(fig,key,max(150,30*len(d)+54))
+        return
     chart(fig,key,height)
 
 def distribution(data, key):
@@ -561,8 +567,9 @@ if sayfa=='Genel Bakış':
     history_plot()
     l,r=st.columns([1.45,1])
     with l,st.container(border=True):
-        st.markdown('**En yüksek puanlı merkezler**')
-        ranked_chart(risk,'ranking',350)
+        st.markdown('**Tüm merkezler**')
+        st.caption(f'{len(risk)} {unit} · Yüksekten düşüğe risk puanı (0–100)')
+        ranked_chart(risk,'ranking',320,scrollable=True)
     with r,st.container(border=True):
         st.markdown('**Risk dağılımı**')
         distribution(risk,'classes')
