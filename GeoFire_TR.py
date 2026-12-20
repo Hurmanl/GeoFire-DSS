@@ -206,7 +206,11 @@ def map_view(data,key,resources=False,height=420):
     m=folium.Map(location=data[["Enlem","Boylam"]].mean().tolist(),zoom_start=9,tiles=None,control_scale=True,prefer_canvas=True,zoom_snap=0.1,zoom_delta=0.5)
     folium.TileLayer("OpenStreetMap",name="OpenStreetMap",control=True,show=True).add_to(m)
     overlay=folium.FeatureGroup(name="Önerilen kaynaklar" if resources else "Risk göstergeleri",show=True).add_to(m)
-    focus=st.selectbox('Haritada odaklan',['Tüm noktalar']+sorted(data.Ilce.tolist()),key='focus_'+key+city)
+    focus_key='focus_'+key+city
+    options=['Tüm noktalar']+sorted(data.Ilce.tolist())
+    if focus_key in st.session_state and st.session_state[focus_key] not in options:
+        st.session_state[focus_key]=options[0]
+    focus=st.selectbox('Haritada odaklan',options,key=focus_key)
     for _,i in data.iterrows():
         if key=='scenario_map' and focus!='Tüm noktalar' and focus!=i.Ilce:continue
         district=escape(str(i["Ilce"]))
@@ -297,9 +301,9 @@ def now_data(points):
         if len(points)>10: raise
         return tum_ilcelerin_hava_durumu(pd.DataFrame(points,columns=['Ilce','Enlem','Boylam']))
 
-PAGES=[("Genel Bakış","dashboard"),("Yangın Risk Haritası","map"),
+PAGES=[("Genel Bakış","dashboard"),
        ("Kaynak Optimizasyonu","local_shipping"),("Senaryo Analizi","tune"),("Yıllara Göre Analiz","calendar_month"),("Raporlar","description")]
-if "geofire_page" not in st.session_state:
+if st.session_state.get("geofire_page") not in dict(PAGES):
     st.session_state.geofire_page="Genel Bakış"
 
 def select_page(page):
@@ -509,10 +513,7 @@ hava['Kapsam']=city
 risk=level(risk_hesapla(hava))
 stamp=str(hava.Veri_Zamani.min()).replace('T',' ')
 status.caption(origin+' • '+stamp+' TSİ')
-top,low=risk.iloc[0],risk.iloc[-1]
-def summary():
-    kpis([('İzlenen '+unit,len(risk),'',city,'pin',BLUE),('Ortalama puan',fmt(risk.Risk_Skoru.mean(),2),'/ 100','Merkez ortalaması','pulse',BLUE)]+
-         [(cap+' riskli '+unit,r.Ilce,'',fmt(r.Risk_Skoru,2)+' · '+r.Risk_Seviyesi,'target',RENKLER[r.Risk_Seviyesi]) for cap,r in [('En yüksek',top),('En düşük',low)]])
+
 def support():
     page_header('Kaynak optimizasyonu','Planlanabilir kapasite ve seçili merkezdeki mevcut kaynakları karşılaştırın.')
     with st.container(border=True):
@@ -606,18 +607,15 @@ if sayfa=='Genel Bakış':
     with r,st.container(border=True):
         st.markdown('**Risk dağılımı**')
         distribution(risk,'classes',unit)
-elif sayfa=='Yangın Risk Haritası':
-    page_header('Yangın risk haritası','Daireler merkez puanlarını gösterir. Üstteki değerler seçilen kapsamın tamamına aittir.')
-    summary()
     with st.container(border=True):
-        levels=st.segmented_control('Risk sınıfı',LEVELS,selection_mode='multi',default=LEVELS,label_visibility='collapsed')
+        st.markdown('**Risk haritası**')
+        levels=st.segmented_control('Risk sınıfı',LEVELS,selection_mode='multi',default=LEVELS,label_visibility='collapsed',key='map_levels')
         legend()
         filtered=risk[risk.Risk_Seviyesi.isin(levels)]
-        if filtered.empty:st.info('Bu sınıflarda merkez yok.')
+        if not levels:st.info('Haritada görmek için en az bir risk sınıfı seçin.')
+        elif filtered.empty:st.info('Seçilen risk sınıfında merkez yok.')
         else:
             map_view(filtered,'risk_map',height=465)
-            st.markdown('**Filtrelenen merkezler • 100 üzerinden puan**')
-            ranked_chart(pages(filtered,'rankpage'),'risk_ranking')
 elif sayfa=='Kaynak Optimizasyonu':
     support()
 elif sayfa=='Senaryo Analizi':
