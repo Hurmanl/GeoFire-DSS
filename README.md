@@ -30,7 +30,7 @@ python -m streamlit run GeoFire_TR.py --server.port 8504 --server.address 127.0.
 ## Karar soruları
 
 - Genel Bakış, 81 merkezdeki puanları ve seçilen il merkezinin 6–12 aylık geçmişini gösterir. Uzun dönem görünümü bir tahmin değildir.
-- Yangın Risk Haritası, düşük (0–24,99), orta (25–49,99) ve yüksek (50–100) puanları gösterir. Filtreler harita ve grafiğe uygulanır. Mevcut sayısal puan ve dağıtım fonksiyonları korunmuştur.
+- Genel Bakış’taki risk haritasında düşük (0–24,99), orta (25–49,99) ve yüksek (50–100) risk sınıflarını seçebilir, bir il veya ilçe merkezine odaklanabilirsiniz. Bu filtreler yalnızca haritayı etkiler.
 - Kaynak Optimizasyonu, planlanabilir kapasiteyi ve hedef dağılımı karşılaştırır. Hazır kaynaklar girilirse merkezdeki hedef açığını hesaplar. Yaz ve kış karşılaştırması ile yerel geçmiş kararın bağlamını açıklar.
 - Senaryo Analizi, en fazla değişen merkezleri, yüzdeleri ve tahsis farklarını gösterir. Başlangıç puanı sıfır ise yüzde hesaplanmaz.
 - Yıllara Göre Analiz, OGM toplamlarını, il verisini ve aylık ERA5 göstergelerini ayrı işler.
