@@ -37,6 +37,16 @@ python -m streamlit run GeoFire_TR.py --server.port 8504 --server.address 127.0.
 - Yıllara Göre Analiz, OGM toplamlarını, il verisini ve aylık ERA5 göstergelerini ayrı işler.
 - Raporlar, dört sayfalık Excel çalışma kitabını ve ER diyagramını sunar. Senaryo, dağıtım ve tarihsel karşılaştırmalar kendi sayfalarından CSV olarak indirilebilir.
 
+## Stratejik Karar Merkezi
+
+Bu sayfa yalnızca arşivi ve seçilen Türkiye planını okur. İlçe seçiminden bağımsızdır. Ek kurulum veya şema değişikliği gerekmez.
+
+- **Önleme** ekranında 2022–2024 il kayıtlarının yıllık ortalaması ve her iki geçişte de artan illerin mutlak artışı ayrı sıralanır. Dört ilin üç yıllık olay dizisi eksiktir. Eksik değerler sıfıra çevrilmez. Yangın nedenleri il bazında bilinmediğinden bu liste yerel incelemeye öncelik verir. Mevsim grafiği 2023–2025 il merkezi puanlarının aylık ortalamasıdır.
+- **Kaynak açıkları** ekranı için Kaynak Optimizasyonu'nda Türkiye genelinde hazır araç ve personel sayılarını girip planı kaydedin. Açık, kayıtlı hedef ile hazır sayı arasındaki pozitif farktır. Senaryoda, aynı envanter üzerinden ilk hedefe göre açığın ne kadar büyüdüğü de gösterilir. Envanter ve dağılımlar ayrı planlar arasında birleştirilmez.
+- **Dört bölge** ekranında seçilen kaynak ile üç yıllık olay verisi birlikte bulunan iller karşılaştırılır. İki eksen de karşılaştırılan illerin medyanında ayrılır. Eşitlik alt gruptadır. Geçici girişler yalnızca bu ekran içindir. Gerçek filo konumu, ihtiyaç veya aktarılabilir kapasite bu grafikten tek başına belirlenemez.
+
+Çevrimdışı kontroller için `python -m unittest test_strateji` ve `python kontrol.py` çalıştırın.
+
 ## Plan kaydı için MySQL 8.4
 
 Bu adım yerel MySQL sunucusunda `mysql_kur.py` ile kurulmuş **geofire_dss** arşivini kullanır. İlk kurulumda uygulama bağımlılıklarını yükledikten sonra proje klasöründe `.\.venv\Scripts\python.exe mysql_kur.py` çalıştırın. Arşiv zaten kuruluysa tekrar içe aktarmayın. GeoFire'ı kapatıp PowerShell'de şu komutları çalıştırın.

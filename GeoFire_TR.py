@@ -329,7 +329,7 @@ def now_data(points):
         if len(points)>10: raise
         return tum_ilcelerin_hava_durumu(pd.DataFrame(points,columns=['Ilce','Enlem','Boylam']))
 
-PAGES=[("Genel Bakış","dashboard"),
+PAGES=[("Genel Bakış","dashboard"), ("Stratejik Karar Merkezi","insights"),
        ("Kaynak Optimizasyonu","local_shipping"),("Senaryo Analizi","tune"),("Yıllara Göre Analiz","calendar_month"),("Kayıtlı Planlar","history"),("Raporlar","description")]
 if st.session_state.get("geofire_page") not in dict(PAGES):
     st.session_state.geofire_page="Genel Bakış"
@@ -367,6 +367,11 @@ with st.sidebar:
 
 if st.session_state.geofire_page == "Kayıtlı Planlar":
     plan_ekran.gecmis(report_preview, download)
+    st.stop()
+
+if st.session_state.geofire_page == "Stratejik Karar Merkezi":
+    from strateji_ekran import goster
+    goster(chart)
     st.stop()
 
 if not points:
