@@ -454,7 +454,7 @@ def history_plot():
         else:
             period=', '.join(peaks[:-1])+' ve '+peaks[-1] if len(peaks)>1 else peaks[0]
             st.write(f'En yüksek ortalama **{fmt(max(scores))} puan** · {period}')
-        download(d[['il','ay','puan','oran']].round(2),place+'_aylik.csv','Aylık veriyi indir')
+        download(d[['il','ay','puan','oran']].round({'puan': 2, 'oran': 2}),place+'_aylik.csv','Aylık veriyi indir')
 
 def pages(d,key):
     n=len(d)
