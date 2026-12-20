@@ -598,15 +598,6 @@ def scenario():
     note('Hazır senaryolar varsayımsal stres testleridir. Değişimler tahmin veya sevk talimatı olarak kullanılmaz.')
 if sayfa=='Genel Bakış':
     page_header('Genel bakış','Puan 100’e yaklaştıkça hava koşullarına bağlı yangın riski artar.')
-    history_plot()
-    l,r=st.columns([1.45,1])
-    with l,st.container(border=True):
-        st.markdown('**Tüm merkezler**')
-        st.caption(f'{len(risk)} {unit} · Yüksekten düşüğe risk puanı (0–100)')
-        ranked_chart(risk,'ranking',320,scrollable=True)
-    with r,st.container(border=True):
-        st.markdown('**Risk dağılımı**')
-        distribution(risk,'classes',unit)
     with st.container(border=True):
         st.markdown('**Risk haritası**')
         levels=st.segmented_control('Risk sınıfı',LEVELS,selection_mode='multi',default=LEVELS,label_visibility='collapsed',key='map_levels')
@@ -616,6 +607,15 @@ if sayfa=='Genel Bakış':
         elif filtered.empty:st.info('Seçilen risk sınıfında merkez yok.')
         else:
             map_view(filtered,'risk_map',height=465)
+    history_plot()
+    l,r=st.columns([1.45,1])
+    with l,st.container(border=True):
+        st.markdown('**Tüm merkezler**')
+        st.caption(f'{len(risk)} {unit} · Yüksekten düşüğe risk puanı (0–100)')
+        ranked_chart(risk,'ranking',320,scrollable=True)
+    with r,st.container(border=True):
+        st.markdown('**Risk dağılımı**')
+        distribution(risk,'classes',unit)
 elif sayfa=='Kaynak Optimizasyonu':
     support()
 elif sayfa=='Senaryo Analizi':
