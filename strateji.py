@@ -49,11 +49,29 @@ def karsilastir(data, tur):
     return d
 
 
-def bolgeler(data, tur):
-    d = data.dropna(subset=["ortalama", "hazir_" + tur]).copy()
-    d["hazir"] = d["hazir_" + tur].astype(int)
-    x, y = d.hazir.median(), d.ortalama.median()
+def bolgeler(data, tur, *, ornek=False):
+    kolon = ("ilk_" if ornek else "hazir_") + tur
+    d = data.dropna(subset=["ortalama", kolon]).copy()
+    d["miktar"] = d[kolon].astype(int)
+    x, y = d.miktar.median(), d.ortalama.median()
     # Eşitlik alt gruptadır. Tek değerli eksende yapay ayrım oluşturulmaz.
-    if d.hazir.nunique() > 1 and d.ortalama.nunique() > 1:
-        d["grup"] = 2 * (d.ortalama <= y).astype(int) + (d.hazir > x).astype(int)
+    if d.miktar.nunique() > 1 and d.ortalama.nunique() > 1:
+        d["grup"] = 2 * (d.ortalama <= y).astype(int) + (d.miktar > x).astype(int)
     return d, x, y
+
+
+def ornek_dagilim(hava):
+    """Arşiv ve 'Sıcak ve kuru hava' hedeflerini eşleştirir. Hazır stok üretmez."""
+    from optimization import kaynak_optimizasyonu
+    from risk_analysis import risk_hesapla
+    from scenario_analysis import senaryo_analizi
+
+    if len(hava) != 81 or hava.Ilce.nunique() != 81:
+        raise ValueError("Arşivde 81 il merkezi gerekli.")
+    ilk = kaynak_optimizasyonu(risk_hesapla(hava), 20, 100).set_index("Ilce")
+    son = senaryo_analizi(hava, 25, -50, 40, 0, 20, 100).set_index("Ilce")
+    sonuc = pd.DataFrame(index=ilk.index)
+    for t, kolon in (("arac","Onerilen_Arac"),("personel","Onerilen_Personel")):
+        sonuc["ilk_"+t] = ilk[kolon]
+        sonuc["onerilen_"+t] = son[kolon]
+    return sonuc

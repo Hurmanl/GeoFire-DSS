@@ -6,9 +6,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import plan_depo
-from arsiv import load_history
+from arsiv import ROOT, load_history
 from plan_ekran import ERRORS
-from strateji import AYLAR, GRUPLAR, aylik, bolgeler, eslestir, gecmis, karsilastir
+from strateji import ornek_dagilim, AYLAR, GRUPLAR, aylik, bolgeler, eslestir, gecmis, karsilastir
 
 MAVI, TURUNCU, KIRMIZI, YESIL = "#7BBBF0", "#FF9F58", "#FF8089", "#52D8A4"
 RENK = [KIRMIZI, MAVI, "#F3CA60", YESIL]
@@ -105,21 +105,65 @@ def onleme(hist, aylar, chart):
         st.dataframe(liste.round(1).rename_axis("İl"),width="stretch")
 
 
+@st.cache_data(show_spinner=False)
+def ornek_yukle():
+    return ornek_dagilim(pd.read_csv(ROOT/"veri"/"ornek_an.csv"))
+
+
 def plan_sec():
     try:
         plans = {p['plan_id']:p for p in plan_depo.liste() if p['kapsam']=='Türkiye'}
     except ERRORS:
-        st.info("Kayıtlı planlar okunamadı. MySQL bağlantısını ve plan kurulumunu kontrol edin.")
+        st.caption("MySQL planlarına erişilemedi. Örnek hesaplama yerel arşivi kullanıyor.")
         return None
     if not plans:
-        st.info("Türkiye planı bulunamadı. İlçe kayıtları il toplamı olarak kullanılmaz.")
         return None
+
     def label(pid):
+        if pid == 0:
+            return "Örnek senaryo · Sıcak ve kuru hava"
         p = plans[pid]
         tur = "Senaryo" if p["sablon"] else "Dağılım"
         return f"#{pid} · {tur} · {p['ad']} · {p['kayit_zamani']}"
-    pid = st.selectbox("Türkiye planı", list(plans), format_func=label, key="sk_plan")
-    return plans[pid]
+
+    pid = st.selectbox("Türkiye planı", [*plans, 0], format_func=label, key="sk_plan")
+    return plans.get(pid)
+
+
+def ornek_aciklar(data, tur, chart):
+    unit = "araç" if tur == "arac" else "kişi"
+    ilk = data["ilk_"+tur]
+    son = data["onerilen_"+tur]
+    fark = son - ilk
+    artan = fark[fark > 0].sort_values(ascending=False, kind="stable")
+    azalan = (-fark[fark < 0]).sort_values(ascending=False, kind="stable")
+    if artan.empty:
+        st.info("Bu kaynak için iki dağılım aynı.")
+    else:
+        uyari(f"{len(artan)} ilin payı artıyor, {len(azalan)} ilin payı azalıyor",
+              f"Toplam kapasite aynı. Model {int(artan.sum())} {unit} için farklı illere pay ayırıyor. "
+              "Artış görülen illerin hazır kapasitesini kontrol edin. Gerçek açık için envanter gerekir.", MAVI)
+        a,b = st.columns(2)
+        with a, st.container(border=True):
+            st.markdown("**Payı artan iller**")
+            cubuk(artan,TURUNCU,"ek "+unit)
+        with b, st.container(border=True):
+            st.markdown("**Payı azalan iller**")
+            cubuk(azalan,MAVI,unit+" az")
+    il = st.selectbox("İl bazında karşılaştır", [*artan.index, *azalan.index, *fark[fark==0].index],
+                      key="sk_ornek_il_"+tur)
+    values = [int(ilk[il]), int(son[il])]
+    fig = go.Figure(go.Bar(x=["Başlangıç","Sıcak ve kuru hava"], y=values, text=values,
+        textposition="outside", marker_color=[MAVI,TURUNCU],
+        hovertemplate="%{x} · %{y} "+unit+"<extra></extra>"))
+    fig.update_yaxes(title=unit.capitalize(), range=[0,max(1,max(values))*1.35], dtick=1)
+    chart(fig,"sk_ornek_karsilastir",225)
+    if pd.notna(data.at[il,'ortalama']):
+        st.caption(f"{il} · 2022–2024 yıllık ortalaması {sayi(data.at[il,'ortalama'],1)} yangın. "
+                   "Geçmiş olay sayısı modelin dağıtım ağırlığına katılmaz.")
+    with st.expander("81 ilin model sonuçları"):
+        t = pd.DataFrame({"İlk pay":ilk, "Senaryo payı":son, "Fark":fark})
+        st.dataframe(t.rename_axis("İl"),width="stretch")
 
 
 def aciklar(data, plan, tur, chart):
@@ -180,13 +224,15 @@ def aciklar(data, plan, tur, chart):
         st.dataframe(t.rename_axis("İl"),width="stretch")
 
 
-def matris(data, tur, chart, planli):
-    d,x,y = bolgeler(data,tur)
+def matris(data, tur, chart, planli, ornek=False):
+    d,x,y = bolgeler(data,tur,ornek=ornek)
     ad = "araç" if tur == "arac" else "personel"
-    st.markdown(f"**Yangın sıklığı ve hazır {ad} sayısı**")
-    st.caption(f"{len(d)} il karşılaştırılabildi. Yalnız üç yıllık olay sayısı ve hazır {ad} sayısı bilinen iller dahil.")
+    kaynak = "başlangıçtaki model payı" if ornek else "hazır sayı"
+    eksen = "İlk model payı" if ornek else "Hazır sayı"
+    st.markdown(f"**Yangın sıklığı ve {kaynak} · {ad}**")
+    st.caption(f"{len(d)} il karşılaştırılabildi. Yalnız üç yıllık olay sayısı ve {kaynak} bilinen iller dahil.")
     if "grup" not in d:
-        st.info("Dört bölgeyi ayırmak için hem hazır sayıları hem yangın ortalamaları farklı en az iki il gerekli.")
+        st.info("Dört bölgeyi ayırmak için hem kaynak sayıları hem yangın ortalamaları farklı en az iki il gerekli.")
         return
     st.caption(f"Ortanca değerler · {sayi(x,1)} {ad} ve yılda {sayi(y,1)} yangın. "
                "Ortancaya eşit değerler alt grupta. Bu eşikler yalnızca seçilen illeri karşılaştırır.")
@@ -195,28 +241,33 @@ def matris(data, tur, chart, planli):
         il = groups[0].index[0]
         r = d.loc[il]
         uyari(f"{il} · Sık yangın, görece az {ad}",
-              f"Yılda ortalama {sayi(r.ortalama,1)} yangın ve {int(r.hazir)} hazır {ad}. "
+              f"Yılda ortalama {sayi(r.ortalama,1)} yangın ve {kaynak} {int(r.miktar)} {ad}. "
               "Kapasiteyi inceleyin. Bu karşılaştırma tek başına açık miktarını belirlemez.", KIRMIZI)
-    xmax = float(d.hazir.max())*1.09
+    # Tam sayı ekseninde ayırıcıyı iki gruptaki en yakın değerlerin arasına çiz.
+    # Böylece medyan sıfır olsa da 0 araçlı iller çizgi üzerinde kalmaz.
+    alt = d.loc[d.miktar <= x, "miktar"]
+    ust = d.loc[d.miktar > x, "miktar"]
+    sinir = (alt.max()+ust.min())/2 if len(ust) else x
+    xmax = float(d.miktar.max())*1.09
     ymax = float(d.ortalama.max())*1.09
     xmin, ymin = -0.04*xmax, -0.04*ymax
     fig = go.Figure()
-    boxes = [(xmin,x,y,ymax),(x,xmax,y,ymax),(xmin,x,ymin,y),(x,xmax,ymin,y)]
+    boxes = [(xmin,sinir,y,ymax),(sinir,xmax,y,ymax),(xmin,sinir,ymin,y),(sinir,xmax,ymin,y)]
     for i,(g,(left,right,bottom,top)) in enumerate(zip(groups,boxes)):
         fig.add_shape(type="rect", x0=left,x1=right,y0=bottom,y1=top,
                       line_width=0,fillcolor=RENK[i],opacity=.08,layer="below")
         if g.empty:
             continue
-        fig.add_trace(go.Scatter(x=g.hazir.tolist(),y=g.ortalama.tolist(),mode="markers",
+        fig.add_trace(go.Scatter(x=g.miktar.tolist(),y=g.ortalama.tolist(),mode="markers",
             name=GRUPLAR[i], text=list(g.index),marker=dict(size=12,color=RENK[i],line=dict(width=1,color="#121F31")),
-            hovertemplate="<b>%{text}</b><br>%{y:.1f} yangın / yıl<br>%{x} hazır "+ad+"<extra>"+GRUPLAR[i]+"</extra>"))
+            hovertemplate="<b>%{text}</b><br>%{y:.1f} yangın / yıl<br>%{x} "+ad+"<extra>"+GRUPLAR[i]+"</extra>"))
     if not groups[0].empty:
-        fig.add_annotation(x=int(r.hazir), y=float(r.ortalama), text=r.name, showarrow=False,
+        fig.add_annotation(x=int(r.miktar), y=float(r.ortalama), text=r.name, showarrow=False,
                            xanchor="left", xshift=9, font=dict(color=KIRMIZI,size=12),
                            bgcolor="#142131")
-    fig.add_vline(x=x,line_color="#9CAFCA",line_width=1,line_dash="dot")
+    fig.add_vline(x=sinir,line_color="#9CAFCA",line_width=1,line_dash="dot")
     fig.add_hline(y=y,line_color="#9CAFCA",line_width=1,line_dash="dot")
-    fig.update_xaxes(title="Hazır "+ad+" sayısı",range=[xmin,xmax],dtick=1 if xmax<9 else None)
+    fig.update_xaxes(title=eksen+" ("+ad+")",range=[xmin,xmax],dtick=1 if xmax<9 else None)
     fig.update_yaxes(title="Yangın / yıl",range=[ymin,ymax])
     fig.update_layout(showlegend=False)
     chart(fig,"sk_matris",350)
@@ -225,7 +276,7 @@ def matris(data, tur, chart, planli):
                     f' · {escape(", ".join(g.index)) if len(g) else "—"}',unsafe_allow_html=True)
     if planli:
         aday = groups[3]
-        aday = aday[aday.hazir > aday["onerilen_"+tur]]
+        aday = aday[aday.miktar > aday["onerilen_"+tur]]
         if len(aday):
             st.write("**Hedef üstünde ve görece seyrek yangın görülen iller** · " + ", ".join(aday.index))
     st.caption("Gruplar göreli konumu gösterir. Yüksek sayı yeterlilik, düşük sayı yetersizlik kanıtı değildir. "
@@ -265,15 +316,25 @@ def goster(chart):
     else:
         test = secim=="Dört bölge" and st.toggle("Geçici sayılarla karşılaştır",key="sk_test")
         plan = None if test else plan_sec()
-        if not test and not plan:
-            st.write("**Kaynak Optimizasyonu** bölümünde Türkiye genelini seçin. Merkezlere ait hazır sayıları girip "
-                     "**Planı kaydet** düğmesine basın. Senaryo kayıtları da karşılaştırılabilir.")
-            st.caption("Dört bölge ekranında geçici sayılarla da karşılaştırma yapabilirsiniz.")
-            return
+        ornek = not test and plan is None
         if test:
             data = gecici(hist)
             if data is None:
                 return
+        elif ornek:
+            st.markdown("**Örnek senaryo · 81 il · 20 araç ve 100 kişilik varsayımsal kapasite**")
+            st.caption("19 Aralık 2026, 00.45 TSİ · Open-Meteo arşivi. Her iki dağılım model önerisidir. "
+                       "Gerçek envanter kullanılmaz ve MySQL’e yazılmaz.")
+            try:
+                ornek_data = ornek_yukle()
+                if set(ornek_data.index) != set(hist.index):
+                    raise ValueError("Merkezler eşleşmedi.")
+                data = hist.join(ornek_data,validate="1:1")
+            except ERRORS:
+                st.warning("Örnek dağılım hesaplanamadı. Arşiv örneğini ve proje dosyalarını kontrol edin.")
+                return
+            if secim == "Kaynak açıkları":
+                st.caption("Sıcak ve kuru hava · Sıcaklık +25 °C, nem −50 puan, rüzgâr +40 km/sa, yağış değişmiyor.")
         else:
             try:
                 data = eslestir(hist, plan_depo.detay(plan['plan_id']))
@@ -286,14 +347,22 @@ def goster(chart):
                 st.caption("Senaryo hedefleri kullanılıyor · "+str(plan['sablon']))
         tur = "arac" if st.radio("Kaynak",["Araç","Personel"],horizontal=True,key="sk_tur",
                                  label_visibility="collapsed")=="Araç" else "personel"
-        n = data["hazir_"+tur].count()
-        if not test:
+        if ornek:
+            if secim=="Kaynak açıkları":
+                ornek_aciklar(data,tur,chart)
+            else:
+                matris(data,tur,chart,False,ornek=True)
+            st.caption("Kendi verileriniz için Kaynak Optimizasyonu’nda Türkiye genelini seçip hazır sayıları girin "
+                       "ve planı kaydedin. Burada kayıtlı planı seçebilirsiniz.")
+        elif not test:
+            n = data["hazir_"+tur].count()
             st.caption(f"{n} / {len(data)} ilde hazır sayı kayıtlı. Boş değerler bilinmiyor, sıfır girilen değerler hesaba katılıyor.")
             if not n:
                 st.info("Seçili kaynak için envanter yok. Hazır sayıları girip yeni bir Türkiye planı kaydedin.")
-        if secim=="Kaynak açıkları":
-            aciklar(data,plan,tur,chart)
-        else:
-            matris(data,tur,chart,not test)
+        if not ornek:
+            if secim=="Kaynak açıkları":
+                aciklar(data,plan,tur,chart)
+            else:
+                matris(data,tur,chart,not test)
     st.caption(f"OGM · 2022–2024 · {hist.ortalama.count()} ilde üç tam yıl. "
                "Karşılaştırmalar akademik planlama desteğidir. Otomatik sevk yapılmaz.")

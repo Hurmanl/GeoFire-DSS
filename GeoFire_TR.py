@@ -17,6 +17,24 @@ from report_generator import excel_raporu
 
 st.set_page_config(page_title="GeoFire-DSS", page_icon=":material/local_fire_department:", layout="wide", initial_sidebar_state="expanded")
 
+# Arayüz zaten Türkçe. Otomatik sayfa çevirisi React metin düğümlerini değiştirebilir.
+st.html("""
+<script>
+(() => {
+    const root = document.documentElement;
+    root.lang = "tr";
+    root.setAttribute("translate", "no");
+    root.classList.add("notranslate");
+    if (!document.querySelector('meta[name="google"][content="notranslate"]')) {
+        const tag = document.createElement("meta");
+        tag.name = "google";
+        tag.content = "notranslate";
+        document.head.appendChild(tag);
+    }
+})();
+</script>
+""", unsafe_allow_javascript=True)
+
 BG = "#0D1522"
 PANEL = "#142131"
 BORDER = "#29394D"

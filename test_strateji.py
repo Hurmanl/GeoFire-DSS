@@ -3,8 +3,8 @@ import unittest
 
 import pandas as pd
 
-from arsiv import read_tables
-from strateji import aylik, bolgeler, eslestir, gecmis, karsilastir
+from arsiv import ROOT, read_tables
+from strateji import ornek_dagilim, aylik, bolgeler, eslestir, gecmis, karsilastir
 
 
 class StratejiTest(unittest.TestCase):
@@ -21,6 +21,21 @@ class StratejiTest(unittest.TestCase):
         self.assertEqual(self.hist.alan_artis.idxmax(), "Manisa")
         self.assertEqual(len(aylik(self.aylar, "İzmir")), 12)
         self.assertIsNone(aylik(self.aylar.iloc[0:0], "İzmir"))
+
+    def test_ornek_plan(self):
+        h = pd.read_csv(ROOT/"veri"/"ornek_an.csv")
+        d = ornek_dagilim(h)
+        self.assertEqual(set(d.index),set(self.hist.index))
+        self.assertFalse(any(c.startswith("hazir_") for c in d))
+        for tur, kapasite in [("arac",20),("personel",100)]:
+            self.assertEqual(d["ilk_"+tur].sum(), kapasite)
+            self.assertEqual(d["onerilen_"+tur].sum(), kapasite)
+            self.assertTrue((d["ilk_"+tur] != d["onerilen_"+tur]).any())
+            grup, _, _ = bolgeler(self.hist.join(d),tur,ornek=True)
+            self.assertEqual(len(grup),77)
+            self.assertEqual(set(grup.grup),{0,1,2,3})
+        with self.assertRaises(ValueError):
+            ornek_dagilim(h.iloc[1:])
 
     def test_envanter(self):
         rows = [dict(il=il, merkez=il, plan_id=1, hazir_arac=None, hazir_personel=0,
