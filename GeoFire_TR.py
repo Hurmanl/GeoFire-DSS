@@ -104,6 +104,10 @@ st.markdown("""
 .gf-legend {display:flex;flex-wrap:wrap;gap:7px 15px;margin:0 0 6px;align-items:center;}
 .gf-legend-item {display:inline-flex;align-items:center;gap:6px;font-size:11.5px;white-space:nowrap;color:#CED9E6;}
 .gf-dot {height:8px;width:8px;border-radius:50%;display:inline-block;flex:none;}
+.gf-risk-counts {display:grid;grid-template-columns:repeat(3,1fr);text-align:center;color:var(--gf-text);}
+.gf-risk-counts > div + div {border-left:1px solid var(--gf-border);}
+.gf-risk-counts .gf-legend-item {font-size:13px;font-weight:600;}
+.gf-risk-counts strong {display:block;margin-top:3px;font-size:18px;font-variant-numeric:tabular-nums;}
 .gf-status {padding:12px;background:#152536;border:1px solid #2C4358;border-radius:10px;line-height:1.5;color:#DCE8F2;font-size:12px;margin:6px 0;}
 .gf-status .time {font-size:12px;color:#A4B5C9;margin-top:7px;overflow-wrap:anywhere;}
 .gf-eyebrow {font-size:11px;color:#A4B5C9;font-weight:650;letter-spacing:.08em;text-transform:uppercase;margin:8px 0 0;}
@@ -182,15 +186,21 @@ def ranked_chart(data, key, height=390, *, scrollable=False):
         return
     chart(fig,key,height)
 
-def distribution(data, key):
+def distribution(data, key, unit):
     counts=data["Risk_Seviyesi"].value_counts().reindex(LEVELS,fill_value=0)
-    counts=counts[counts>0]
     fig=go.Figure(go.Pie(labels=counts.index.tolist(),values=counts.tolist(),hole=.74,sort=False,
              marker=dict(colors=[RENKLER[v] for v in counts.index],line=dict(color=PANEL,width=3)),
-             textinfo="none",hovertemplate="%{label}: %{value} nokta (%{percent})<extra></extra>"))
-    fig.add_annotation(text=f"<b>{len(data)}</b><br><span style='font-size:12px;color:{MUTED}'>nokta</span>",x=.5,y=.5,showarrow=False,font=dict(size=25,color=TEXT))
-    fig.update_layout(showlegend=True)
-    chart(fig,key,270)
+             textinfo="none",hovertemplate="%{label} · %{value} "+unit+" (%{percent})<extra></extra>"))
+    fig.add_annotation(text=f"<b>{len(data)}</b><br><span style='font-size:14px;color:{MUTED}'>{unit}</span>",x=.5,y=.5,showarrow=False,font=dict(size=25,color=TEXT))
+    fig.update_layout(showlegend=False)
+    chart(fig,key,248)
+    items = ''.join(
+        f'<div title="{escape(interval)} puan"><span class="gf-legend-item">'
+        f'<span class="gf-dot" style="background:{RENKLER[level]}"></span>{level}</span>'
+        f'<strong>{counts[level]} {unit}</strong></div>'
+        for level,interval in zip(LEVELS,RANGES)
+    )
+    html(f'<div class="gf-risk-counts">{items}</div>')
 
 def map_view(data,key,resources=False,height=420):
     m=folium.Map(location=data[["Enlem","Boylam"]].mean().tolist(),zoom_start=9,tiles=None,control_scale=True,prefer_canvas=True,zoom_snap=0.1,zoom_delta=0.5)
@@ -595,8 +605,7 @@ if sayfa=='Genel Bakış':
         ranked_chart(risk,'ranking',320,scrollable=True)
     with r,st.container(border=True):
         st.markdown('**Risk dağılımı**')
-        distribution(risk,'classes')
-        legend()
+        distribution(risk,'classes',unit)
 elif sayfa=='Yangın Risk Haritası':
     page_header('Yangın risk haritası','Daireler merkez puanlarını gösterir. Üstteki değerler seçilen kapsamın tamamına aittir.')
     summary()
