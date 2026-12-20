@@ -108,6 +108,15 @@ st.markdown("""
 .gf-risk-counts > div + div {border-left:1px solid var(--gf-border);}
 .gf-risk-counts .gf-legend-item {font-size:13px;font-weight:600;}
 .gf-risk-counts strong {display:block;margin-top:3px;font-size:18px;font-variant-numeric:tabular-nums;}
+.gf-preview {max-height:342px;overflow-y:auto;margin:0!important;padding:0 8px 0 0!important;scrollbar-color:#50677F transparent;}
+.gf-preview-meta {color:var(--gf-muted);font-size:13px;}
+.gf-preview:focus-visible {outline:2px solid var(--gf-accent);outline-offset:2px;}
+.gf-preview li {display:grid;grid-template-columns:clamp(78px,27%,155px) minmax(0,1fr) 103px;align-items:center;gap:10px;min-height:38px;margin:0!important;padding:5px 0!important;color:var(--gf-text);font-size:14px;}
+.gf-preview li:hover {background:#1B2B3E;}
+.gf-preview li span {overflow-wrap:anywhere;}
+.gf-preview li div {background:#26374B;border-radius:4px;}
+.gf-preview li i {display:block;height:11px;border-radius:4px;}
+.gf-preview li strong {text-align:right;font-size:13px;font-variant-numeric:tabular-nums;}
 .gf-status {padding:12px;background:#152536;border:1px solid #2C4358;border-radius:10px;line-height:1.5;color:#DCE8F2;font-size:12px;margin:6px 0;}
 .gf-status .time {font-size:12px;color:#A4B5C9;margin-top:7px;overflow-wrap:anywhere;}
 .gf-eyebrow {font-size:11px;color:#A4B5C9;font-weight:650;letter-spacing:.08em;text-transform:uppercase;margin:8px 0 0;}
@@ -140,17 +149,35 @@ def legend():
 def note(text):
     html(f'<div class="gf-note">{escape(text)}</div>')
 
-def table(data, cols, max_height=420):
-    df = data[cols].rename(columns=ETIKETLER).reset_index(drop=True)
-    styler = df.style
-    for col in ["Risk seviyesi","Mevcut seviye"]:
-        if col in df:
-            styler = styler.map(lambda x: f"color: {RENKLER.get(x,TEXT)}; font-weight: 650", subset=[col])
-    precision = {col: "{:.2f}" for col in df.select_dtypes("floating").columns}
-    if precision:
-        styler = styler.format(precision, na_rep="—")
-    st.dataframe(styler, hide_index=True, width="stretch", height=min(max_height, 38*(len(df)+1)+4))
-    return df
+@st.fragment
+def report_preview(data, unit):
+    metrics = {
+        "Risk puanı": ("Risk_Skoru", "Risk puanı (0–100)", None, ""),
+        "Araç": ("Onerilen_Arac", "Önerilen araç sayısı", BLUE, " araç"),
+        "Personel": ("Onerilen_Personel", "Önerilen personel sayısı", "#B0A2F7", " kişi"),
+    }
+    choice = st.radio("Grafikte göster", list(metrics), horizontal=True,
+                      label_visibility="collapsed", key="report_metric")
+    column, title, color, suffix = metrics[choice]
+    ordered = data.sort_values([column, "Oncelik_Sirasi"], ascending=[False, True])
+    is_risk = column == "Risk_Skoru"
+    scale = 100 if is_risk else max(1, ordered[column].max())
+    hint = " · Tümünü görmek için kaydırın" if len(ordered) > 9 else ""
+    html(f'<div class="gf-preview-meta">{title} · {len(ordered)} {unit}{hint}</div>')
+    bars = []
+    for row in ordered.itertuples(index=False):
+        value = getattr(row, column)
+        tint = RENKLER[row.Risk_Seviyesi] if is_risk else color
+        label = (f"{fmt(value, 2)} · {row.Risk_Seviyesi}" if is_risk
+                 else f"{fmt(value, 0)}{suffix}")
+        detail = (f"Öncelik {row.Oncelik_Sirasi} · {row.Ilce} · {fmt(row.Risk_Skoru, 2)} puan"
+                  f" · {row.Onerilen_Arac} araç · {row.Onerilen_Personel} kişi")
+        bars.append(
+            f'<li title="{escape(detail)}"><span>{escape(row.Ilce)}</span>'
+            f'<div aria-hidden="true"><i style="width:{100*value/scale:.3f}%;background:{tint}"></i></div>'
+            f'<strong>{escape(label)}</strong></li>'
+        )
+    html(f'<ol class="gf-preview" tabindex="0" aria-label="{title}">{"".join(bars)}</ol>')
 
 def download(data, filename, label="CSV indir", key=None):
     st.download_button(label, data.to_csv(index=False).encode("utf-8-sig"), filename, "text/csv", key=key, icon=":material/download:", width="stretch")
@@ -651,7 +678,7 @@ elif sayfa=="Raporlar":
     left,right=st.columns([1.6,1],gap="medium")
     with left,st.container(border=True):
         st.markdown("**Rapor önizleme**")
-        table(resources,RESOURCE_COLS)
+        report_preview(resources, unit)
     with right,st.container(border=True):
         st.markdown("**Excel çalışma kitabı**")
         for title,detail in [
