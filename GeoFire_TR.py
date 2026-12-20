@@ -415,23 +415,6 @@ def history_plot():
             st.write(f'En yüksek ortalama **{fmt(max(scores))} puan** · {period}')
         download(d[['il','ay','puan','oran']].round(2),place+'_aylik.csv','Aylık veriyi indir')
 
-    with st.container(border=True):
-        st.markdown(f'**{place} · Yaz ve kış ortalamaları**')
-        st.caption('2023–2025 ortalaması · Ay seçimi yalnızca üstteki grafiği değiştirir.')
-        history=data[data.ay.dt.year.isin([2023,2024,2025])]
-        seasons=[history[history.ay.dt.month.isin(group)] for group in ([6,7,8],[12,1,2])]
-        if not all(len(group)==9 and group.ay.nunique()==9 and group.puan.notna().all()
-                   and (group.saat>0).all() for group in seasons):
-            st.info('Yaz ve kışı karşılaştırmak için yeterli veri yok.')
-            return
-        means=[np.average(group.puan,weights=group.saat) for group in seasons]
-        summer,winter=risk_bars(['Yaz<br>Haziran – Ağustos','Kış<br>Aralık – Şubat'],means,'seasonal_scores')
-        if summer==winter:
-            st.write(f'Yaz ve kış ortalaması **{fmt(summer)} puan**.')
-        else:
-            higher,lower=('Yaz','kış') if summer>winter else ('Kış','yaz')
-            st.write(f'**{higher}** ortalaması {lower} ortalamasından **{fmt(abs(summer-winter))} puan** yüksek.')
-
 def pages(d,key):
     n=len(d)
     if n<=10:return d
