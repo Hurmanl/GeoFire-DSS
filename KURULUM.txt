@@ -1,4 +1,4 @@
-GeoFire-DSS 5.0 | Beytullah Hurmanlı | YBS 3015
+GeoFire-DSS 5.1 | Beytullah Hurmanlı | YBS 3015
 
 1. Windows'ta Git ve Python 3.12 veya daha yeni bir Python sürümü kurulu olmalıdır.
    İlk kullanımda PowerShell üzerinden projeyi bir kez alın.
@@ -15,7 +15,25 @@ GeoFire-DSS 5.0 | Beytullah Hurmanlı | YBS 3015
    Verileri güncelle güncel meteorolojiyi ve arşiv önbelleğini yeniler.
    Geçmiş tablolar sabit bir veri kesitidir, yeni aylar otomatik eklenmez.
 
-phpMyAdmin ile MySQL veya MariaDB kurulumu
+MySQL 8.4 ile plan kaydı
+1. Yerel MySQL hizmeti çalışırken GeoFire'ı Ctrl+C ile kapatın.
+   Set-Location "$HOME\GeoFire-GitHub"
+2. İlk kez kuruyorsanız ve geofire_dss yoksa arşivi oluşturun.
+   .\.venv\Scripts\python.exe mysql_kur.py
+   mysql_kur.py ile arşivi kurduysanız bu adımı atlayın.
+3. Mevcut altı arşiv tablosuna dört plan tablosu ekleyin.
+   .\.venv\Scripts\python.exe plan_kur.py
+   MySQL root parolasını kendi bilgisayarınızda girin. Yazarken görünmez.
+   Kurulum deneme yazımını geri alır. BAŞARILI mesajından sonra çalıştırın.
+   .\Turkiye_Baslat.cmd
+4. phpMyAdmin için ikinci bir PowerShell penceresinde çalıştırın.
+   Set-Location "$HOME\GeoFire-GitHub"
+   python phpmyadmin_baslat.py
+   geofire_dss > Tasarımcı bölümünde 10 tablo ve 11 ilişki bulunur.
+5. Yalnızca deneme yazımını ve geri almayı tekrarlamak için çalıştırın.
+   .\.venv\Scripts\python.exe plan_kur.py --test
+
+Alternatif kurulum • phpMyAdmin ile yalnızca arşiv okuma
 1. XAMPP kullanıyorsanız Apache ve MySQL servislerini başlatın.
 2. http://localhost/phpmyadmin/ adresini açın. Sunucu düzeyinde İçe aktar
    sekmesinden GeoFire.sql dosyasını seçin. UTF-8 / SQL ile çalıştırın.
@@ -40,10 +58,11 @@ SUM(saat) AS saat_sayisi FROM geofire_dss.aylik_risk;
 Beklenen değerler 3807, 81, 2779920.
 
 Sunum provası
-• Genel Bakış > Adana > 12 ay > Kas 2026. En yüksek pay Temmuz 2026.
+• Genel Bakış > Adana > 12 ay > Kas 2026. Aylık ortalama puanları karşılaştırın.
 • Kaynak Optimizasyonu > Adana. Hazır sayıları boşken açık bilinmez.
   Yalova'yı seçip 0 araç ve 1 personel girin. Sabit örnekte 20 araç / 100 kişi
   için hedef 1 araç ve 2 kişi, koşullu açık 1 araç ve 1 kişidir.
 • Senaryo Analizi > Sıcak ve kuru hava. Başlangıç ve yeni puanı karşılaştırın.
+• Senaryoyu kaydet > Kayıtlı Planlar > Senaryo. İlk ve son değerleri açın.
 • Yıllara Göre Analiz > Türkiye. 2024 ve 2025 olay sayısı ile alanı kıyaslayın.
 • Raporlar > Excel raporunu indir. ER diyagramı da aynı ekrandadır.

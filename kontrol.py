@@ -6,6 +6,7 @@ from optimization import kaynak_optimizasyonu
 from scenario_analysis import senaryo_analizi
 from report_generator import excel_raporu
 from io import BytesIO
+from plan_depo import paket
 def check():
     il,causes,months,sources=read_tables()
     assert len(months)==3807 and months.saat.sum()==81*34320
@@ -26,7 +27,20 @@ def check():
     for args,y in [((25,-50,40,0),67.06),((-5,20,-10,5),2.90),((0,0,0,0),20.29)]:
         z=senaryo_analizi(h,*args)
         assert round(z.Risk_Skoru.mean(),2)==y
+    # MySQL veya ağ olmadan kayıt öncesi veri eşleştirmesi.
+    args=("İzmir kontrolü","Türkiye",20,100,"Sabit örnek",h,d)
+    key, plan=paket(*args, {"Adana": (0, None), "Yalova": (None, 1)})
+    assert len(plan[2])==81 and len(plan[3])==2
+    assert ("Adana","Adana",0,None) in plan[3]
+    assert key==paket(*args, {"Yalova": (None, 1), "Adana": (0, None)})[0]
+    assert key!=paket(*args)[0]
+    try:
+        paket(*args, {"Adana": (20, None), "İzmir": (1, None)})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Envanter kapasiteyi aşıyor.")
     book=pd.ExcelFile(BytesIO(excel_raporu(h,r,d)))
     assert len(book.sheet_names)==4 and len(book.parse(3))==81
-    print('Veri, kapasite, senaryo ve Excel kontrolleri geçti.')
+    print('Veri, kapasite, senaryo, plan ve Excel kontrolleri geçti.')
 if __name__=='__main__':check()

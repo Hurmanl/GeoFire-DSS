@@ -1,4 +1,4 @@
-# GeoFire-DSS 5.0
+# GeoFire-DSS 5.1
 
 **CBS Tabanlı Dinamik Yangın Risk Analizi ve Kaynak Optimizasyon Karar Destek Sistemi**
 
@@ -33,12 +33,38 @@ python -m streamlit run GeoFire_TR.py --server.port 8504 --server.address 127.0.
 - Genel Bakış’taki risk haritasında düşük (0–24,99), orta (25–49,99) ve yüksek (50–100) risk sınıflarını seçebilir, bir il veya ilçe merkezine odaklanabilirsiniz. Bu filtreler yalnızca haritayı etkiler.
 - Kaynak Optimizasyonu, planlanabilir kapasiteyi ve hedef dağılımı karşılaştırır. Hazır kaynaklar girilirse merkezdeki hedef açığını hesaplar. Yaz ve kış karşılaştırması ile yerel geçmiş kararın bağlamını açıklar.
 - Senaryo Analizi, en fazla değişen merkezleri, yüzdeleri ve tahsis farklarını gösterir. Başlangıç puanı sıfır ise yüzde hesaplanmaz.
+- Kayıtlı Planlar, kaydettiğiniz dağılım ve senaryoları canlı hava verisine ihtiyaç duymadan açar. Merkezleri risk puanı, araç veya personel sayısına göre inceleyebilir ve CSV indirebilirsiniz.
 - Yıllara Göre Analiz, OGM toplamlarını, il verisini ve aylık ERA5 göstergelerini ayrı işler.
 - Raporlar, dört sayfalık Excel çalışma kitabını ve ER diyagramını sunar. Senaryo, dağıtım ve tarihsel karşılaştırmalar kendi sayfalarından CSV olarak indirilebilir.
 
-## SQL ve veri sözlüğü
+## Plan kaydı için MySQL 8.4
 
-[GeoFire.sql](GeoFire.sql) bir kez phpMyAdmin üzerinden içe aktarılır. `.streamlit/ornek.toml` dosyasını `.streamlit/secrets.toml` adıyla kopyalayarak bağlantıyı yapılandırın. Yalnız SELECT izni yeterlidir. Parolayı paylaşmayın. MySQL/MariaDB kullanıldığında altı arşiv tablosu buradan okunur. Yerel CSV yedeği ile aynı şema kullanılır. Uygulama arşive veri yazmaz.
+Bu adım yerel MySQL sunucusunda `mysql_kur.py` ile kurulmuş **geofire_dss** arşivini kullanır. İlk kurulumda uygulama bağımlılıklarını yükledikten sonra proje klasöründe `.\.venv\Scripts\python.exe mysql_kur.py` çalıştırın. Arşiv zaten kuruluysa tekrar içe aktarmayın. GeoFire'ı kapatıp PowerShell'de şu komutları çalıştırın.
+
+```powershell
+Set-Location "$HOME\GeoFire-GitHub"
+git pull --ff-only origin main
+.\.venv\Scripts\python.exe plan_kur.py
+```
+
+MySQL root parolasını yalnızca yerel isteme girin. Komut arşiv sayılarını ve [Planlar.sql](Planlar.sql) dosyasını kontrol eder, dört tablo ekler. Mevcut yerel `geofire_okur` hesabına sadece bu dört tabloda SELECT ve INSERT verir. Arşivin okuma izinleri değişmez. Kurulum sonunda dört tabloya yapılan deneme yazımı geri alınır. Otomatik kayıt numaralarında boşluk olabilir. Kurulum yeniden çalıştırılabilir. Yalnızca testi tekrarlamak için `.\.venv\Scripts\python.exe plan_kur.py --test` kullanın.
+
+**BAŞARILI** mesajından sonra `.\Turkiye_Baslat.cmd` ile uygulamayı açın. phpMyAdmin'de **geofire_dss → Tasarımcı** bölümünü yenileyin. Tam kurulumda 10 tablo ve 11 dış anahtar bulunur.
+
+| Tablo | Bir satırın anlamı |
+|---|---|
+| planlar | Bir hesaplamanın adı, kapsamı, toplam araç ve personeli, hava verisi kaynağı ve kayıt zamanı |
+| senaryolar | Bir senaryonun şablonu ve dört meteorolojik değişimi |
+| optimizasyon_sonuclari | Bir planın tek merkezdeki ilk hava değerleri, önceliği, ilk ve son risk puanları ile kaynak önerileri |
+| kaynak_envanteri | O planda bir merkez için girilen hazır araç veya personel sayıları |
+
+**Kaynak Optimizasyonu** ekranında toplam kapasiteyi girin. Merkez seçerek bilinen hazır sayıları yazın ve **Planı kaydet** düğmesine basın. Hazır sayılar aynı oturum ve aynı merkez seçimi için taslakta kalır. Boş alan bilinmeyen değerdir, sıfır ise o kaynağın bulunmadığını belirtir. Hazır sayılar, planlanabilir toplamın içinde kabul edilir. Bir merkezdeki açık, önerinin hazır sayıyı aşan kısmıdır.
+
+**Senaryo Analizi** ekranında parametreleri düzenleyip **Senaryoyu kaydet** düğmesine basın. **Raporlar** ekranından mevcut koşulların dağılımını da kaydedebilirsiniz. Uygulama yalnızca kayıt düğmesiyle yazar. Aynı ad, girdiler ve sonuçlarla tekrar gönderilen kayıt çoğaltılmaz. Planlar ortak yerel veritabanında saklanır. Bilgisayarınızdaki kayıtlar GitHub'a gönderilmez.
+
+## Salt okunur arşiv ve veri sözlüğü
+
+Alternatif olarak yalnızca arşiv için [GeoFire.sql](GeoFire.sql) bir kez phpMyAdmin üzerinden içe aktarılabilir. `.streamlit/ornek.toml` dosyasını `.streamlit/secrets.toml` adıyla kopyalayarak bağlantıyı yapılandırın. Yalnız SELECT izni yeterlidir. Parolayı paylaşmayın. MySQL/MariaDB kullanıldığında altı arşiv tablosu buradan okunur. Yerel CSV yedeği ile aynı şema kullanılır. Uygulama arşive veri yazmaz.
 
 | Tablo | Kayıt | Anlam |
 |---|---:|---|

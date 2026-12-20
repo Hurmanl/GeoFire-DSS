@@ -2,6 +2,7 @@
 from html import escape
 
 import folium
+import plan_ekran
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -329,7 +330,7 @@ def now_data(points):
         return tum_ilcelerin_hava_durumu(pd.DataFrame(points,columns=['Ilce','Enlem','Boylam']))
 
 PAGES=[("Genel Bakış","dashboard"),
-       ("Kaynak Optimizasyonu","local_shipping"),("Senaryo Analizi","tune"),("Yıllara Göre Analiz","calendar_month"),("Raporlar","description")]
+       ("Kaynak Optimizasyonu","local_shipping"),("Senaryo Analizi","tune"),("Yıllara Göre Analiz","calendar_month"),("Kayıtlı Planlar","history"),("Raporlar","description")]
 if st.session_state.get("geofire_page") not in dict(PAGES):
     st.session_state.geofire_page="Genel Bakış"
 
@@ -362,7 +363,11 @@ with st.sidebar:
     if st.button("Verileri güncelle",icon=":material/refresh:",width="stretch",key="refresh"):
         st.cache_data.clear()
     status=st.empty()
-    html('<div class="gf-footer">Beytullah Hurmanlı<br>GeoFire-DSS · v5.0 · 2026</div>')
+    html('<div class="gf-footer">Beytullah Hurmanlı<br>GeoFire-DSS · v5.1 · 2026</div>')
+
+if st.session_state.geofire_page == "Kayıtlı Planlar":
+    plan_ekran.gecmis(report_preview, download)
+    st.stop()
 
 if not points:
     st.info('En az bir ilçe seçin.')
@@ -548,9 +553,8 @@ def support():
         d=kaynak_optimizasyonu(risk,a,p)
         left,mid,right=st.columns([1.2,1,1])
         name=left.selectbox('İncelenen '+unit,sorted(d.Ilce.tolist()),key='at'+city)
-        vehicle=mid.number_input('Merkezde hazır araç',0,a,value=None,placeholder='Adet girin',key=f'v{city}{name}{a}')
-        staff=right.number_input('Merkezde hazır personel',0,p,value=None,placeholder='Kişi girin',key=f'p{city}{name}{p}')
-        st.caption('Hazır sayılar toplam kapasitenin içindeki yerel paydır. Bilinmeyen değeri boş bırakın.')
+        vehicle,staff=plan_ekran.hazir_girdisi(city, d.Ilce, name, mid, right)
+        st.caption("Farklı merkezler seçerek hazır sayılarını girebilirsiniz. Bilinmeyeni boş bırakın. Kaydetmeden önce toplam kapasiteyi kontrol edin.")
     r=d[d.Ilce==name].iloc[0]
     w=max(r.Risk_Skoru,1)/d.Risk_Skoru.clip(lower=1).sum()
     def gap(title,local,goal,symbol):
@@ -560,6 +564,7 @@ def support():
         gap('Araç açığı',vehicle,r.Onerilen_Arac,'truck'),gap('Personel açığı',staff,r.Onerilen_Personel,'people')])
     note(f'{name} • {fmt(r.Risk_Skoru,2)} puan ({r.Risk_Seviyesi.lower()}) · {len(d)} merkezde {int(r.Oncelik_Sirasi)}. sıra. Ağırlık payı %{fmt(100*w,2)}. Kesirli hedef {fmt(w*a,2)} araç ve {fmt(w*p,2)} kişi. Çözücü tüm merkezlerin toplam sapmasını en aza indirir.')
     st.caption('Açık, hedefin hazır sayıyı aşan kısmıdır. Araç ve personel ayrı hesaplanır. Sevkten önce ekip bütünlüğünü, yol süresini ve diğer merkezlerin rezervini kontrol edin.')
+    plan_ekran.kaydet(city,a,p,origin,hava,d)
     with st.container(border=True):
         place=name if national else city
         st.markdown('**'+place+' • Yazın mı, kışın mı daha fazla hazırlık gerekir?**')
@@ -603,6 +608,7 @@ def scenario():
     diff=result.Risk_Degisimi.mean()
     leader=result.loc[result.Risk_Degisimi.abs().idxmax()]
     kpis([('Başlangıç',fmt(risk.Risk_Skoru.mean(),2),'/ 100','Ortalama puan','pulse',BLUE),('Senaryo',fmt(mean,2),'/ 100','Ortalama puan','pulse',ACCENT),('Ortalama fark',fmt(diff,2),'puan','Senaryo − başlangıç','target',ACCENT),('En büyük mutlak fark',leader.Ilce if leader.Risk_Degisimi else 'Değişim yok','',fmt(leader.Risk_Degisimi,2)+' puan','pin',BLUE)])
+    plan_ekran.kaydet(city,v,k,origin,hava,result,(preset,dt,dh,dw,dp))
     with st.container(border=True):
         st.markdown('**Puan değişimi • %**')
         st.caption('Yüzde = 100 × puan farkı / başlangıç puanı. Başlangıç sıfırsa yüzde tanımsızdır. Nokta ayrıntısında puan farkı da görünür.')
@@ -690,6 +696,8 @@ elif sayfa=="Raporlar":
             html(f'<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid {BORDER};"><span style="color:#49CE92">{icon("file",19)}</span><div><strong>{title}</strong><div style="color:{MUTED};font-size:12px">{detail}</div></div></div>')
         st.download_button("Excel raporunu indir",file,f"GeoFire_{city}_Rapor.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",icon=":material/download:",type="primary",width="stretch",key="excel_dl")
         st.caption("Rapor mevcut koşulları içerir; senaryo sonuçları ayrı CSV dosyası olarak indirilir.")
+
+    plan_ekran.kaydet(city,arac,personel,origin,hava,resources,report=True)
 
 html('<div class="gf-footer">GeoFire-DSS · Akademik karar destek prototipi. Risk skoru doğrulanmış yangın olasılığı değildir.</div>')
 if sayfa=='Raporlar':
