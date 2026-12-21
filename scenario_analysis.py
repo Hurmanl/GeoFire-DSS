@@ -11,3 +11,12 @@ def senaryo_analizi(veri,sicaklik_degisim=0,nem_degisim=0,ruzgar_degisim=0,yagis
     yeni_risk=risk_hesapla(senaryo).merge(mevcut[["Ilce","Risk_Skoru","Risk_Seviyesi"]].rename(columns={"Risk_Skoru":"Mevcut_Risk","Risk_Seviyesi":"Mevcut_Seviye"}),on="Ilce",how="left")
     yeni_risk["Risk_Degisimi"]=(yeni_risk["Risk_Skoru"]-yeni_risk["Mevcut_Risk"]).round(2)
     return kaynak_optimizasyonu(yeni_risk,toplam_arac,toplam_personel)
+
+def gecmis_senaryo(veri,gecmis,toplam_arac=20,toplam_personel=100):
+    """Şimdiki hava ile geçmişteki gerçek bir saatin kaydını aynı merkezlerde karşılaştırır."""
+    if set(veri["Ilce"])!=set(gecmis["Ilce"]) or len(veri)!=len(gecmis):
+        raise ValueError("Geçmiş kayıt merkezleri eşleşmiyor.")
+    mevcut=risk_hesapla(veri)
+    yeni_risk=risk_hesapla(gecmis).merge(mevcut[["Ilce","Risk_Skoru","Risk_Seviyesi"]].rename(columns={"Risk_Skoru":"Mevcut_Risk","Risk_Seviyesi":"Mevcut_Seviye"}),on="Ilce",how="left")
+    yeni_risk["Risk_Degisimi"]=(yeni_risk["Risk_Skoru"]-yeni_risk["Mevcut_Risk"]).round(2)
+    return kaynak_optimizasyonu(yeni_risk,toplam_arac,toplam_personel)

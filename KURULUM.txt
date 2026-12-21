@@ -63,7 +63,7 @@ Sunum provası
   Yalova'yı seçip 0 araç ve 1 personel girin. Sabit örnekte OGM 2026 toplamı
   (1.953 arazöz / 28.065 kişi) için hedef 43 araç ve 616 kişi, koşullu açık
   43 araç ve 615 kişidir.
-• Senaryo Analizi > Sıcak ve kuru hava. Başlangıç ve yeni puanı karşılaştırın.
+• Senaryo Analizi > Manavgat yangını (28.07.2021 12.00). Şimdiki ve o saatteki puanı karşılaştırın.
 • Senaryoyu kaydet > Kayıtlı Planlar > Senaryo. İlk ve son değerleri açın.
 • Yıllara Göre Analiz > Türkiye. 2024 ve 2025 olay sayısı ile alanı kıyaslayın.
 • Raporlar > Excel raporunu indir. ER diyagramı da aynı ekrandadır.

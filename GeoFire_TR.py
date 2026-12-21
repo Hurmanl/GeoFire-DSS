@@ -12,7 +12,7 @@ from streamlit_folium import st_folium
 from weather_api import tum_ilcelerin_hava_durumu
 from risk_analysis import risk_hesapla
 from optimization import kaynak_optimizasyonu
-from scenario_analysis import senaryo_analizi
+from scenario_analysis import senaryo_analizi, gecmis_senaryo
 from report_generator import excel_raporu
 from strateji import ARAZOZ_2026, PERSONEL_2026
 
@@ -683,32 +683,76 @@ def support():
         z=provinces[provinces.il==place].sort_values('yil')
         st.caption(f'{place} ili • OGM kayıtları, olay sayısı ve yanan alan. Tarihsel bağlam sağlar, dağıtım ağırlığına katılmaz.')
         pair(z,'yil',['adet','hektar'],['Yangın sayısı','Yanan alan (ha)'],'local')
-SENARYOLAR={'Sıcak ve kuru hava':(25,-50,40,0),'Yağışlı ve serin hava':(-5,20,-10,5),'Özel / değişiklik yok':(0,0,0,0)}
-SENARYO_ADI={'Sıcak ve kuru hava':'Sıcak ve kuru','Yağışlı ve serin hava':'Yağışlı ve serin','Özel / değişiklik yok':'Kendim ayarlayacağım'}
+# Hazır senaryolar geçmişte yaşanmış günlerin gerçek ERA5 saatlik kaydıdır (Open-Meteo arşivi).
+SENARYOLAR={
+    'Manavgat yangını':('2021-07-28',12,'28 Temmuz 2021, 12.00 · Manavgat yangınının başladığı saat'),
+    'Temmuz 2026 dalgası':('2026-07-30',14,'30 Temmuz 2026, 14.00 · Rüzgârlı yangın dalgası (29 Temmuz–2 Ağustos)'),
+    'Geçen yıl bugün':(None,14,'Bir yıl önce bugün, 14.00'),
+    'Tarih seçeceğim':(None,14,'Seçtiğiniz gün ve saat'),
+    'Elle değişim':(None,None,'Sizin girdiğiniz varsayımsal değişim'),
+}
+@st.cache_data(ttl=86400,show_spinner='Geçmiş hava kaydı alınıyor…',max_entries=40)
+def gecmis_hava(points,gun,saat):
+    items=weather(points,archive=True,start_date=gun,end_date=gun,hourly=','.join(FIELDS))
+    hedef=f'{gun}T{saat:02d}:00'
+    rows=[]
+    for (name,lat,lon),item in zip(points,items):
+        h=item['hourly']
+        i=h['time'].index(hedef)
+        rows.append([name,lat,lon]+[h[f][i] for f in FIELDS]+[hedef])
+    d=pd.DataFrame(rows,columns=['Ilce','Enlem','Boylam']+NAMES+['Veri_Zamani'])
+    if d[NAMES].isna().any().any():raise ValueError('Eksik geçmiş kayıt')
+    return d
+AYLAR_TAM='Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık'.split()
 def tarif(dt,dh,dw,dp):
     parca=[]
     for v,ad,birim in [(dt,'sıcaklık',' °C'),(dh,'nem',' puan'),(dw,'rüzgâr',' km/sa'),(dp,'yağış',' mm')]:
         if v:parca.append(f'{ad} {v:+d}{birim}'.replace('-','−'))
-    return 'Hava değişmiyor. Kaydırıcılarla kendi senaryonuzu kurun.' if not parca else 'Şimdiki havaya göre '+', '.join(parca)+'.'
+    return 'Hava değişmiyor. Kaydırıcılarla kendi senaryonuzu kurun.' if not parca else 'Şimdiki havaya göre '+', '.join(parca)+' (varsayımsal).'
 def ok(a,b,n=1):
     return f'{fmt(a,n)} → {fmt(b,n)}'
 def scenario():
     page_header('Senaryo analizi','Hava değişirse yangın riski ve kaynak ihtiyacı nasıl değişir?')
     with st.container(border=True):
         st.markdown('**1. Senaryo seçin**')
-        preset=st.segmented_control('Senaryo',list(SENARYOLAR),default='Sıcak ve kuru hava',format_func=SENARYO_ADI.get,
-                                    key='scenario_preset',label_visibility='collapsed') or 'Sıcak ve kuru hava'
-        t,h,w,p=SENARYOLAR[preset]
-        with st.expander('Hava değişimlerini ayarla',expanded=preset.startswith('Özel')):
+        preset=st.segmented_control('Senaryo',list(SENARYOLAR),default='Manavgat yangını',
+                                    key='senaryo_secim',label_visibility='collapsed') or 'Manavgat yangını'
+        gun,saat,aciklama=SENARYOLAR[preset]
+        dt=dh=dw=dp=0
+        if preset=='Elle değişim':
             a,b=st.columns(2)
-            dt=a.slider("Sıcaklık (°C)",-20,40,t,key="t_"+preset)
-            dh=b.slider("Nem (puan)",-100,100,h,key="h_"+preset)
-            dw=a.slider("Rüzgâr (km/sa)",-60,100,w,key="w_"+preset)
-            dp=b.slider("Yağış (mm)",-20,20,p,key="p_"+preset)
-        st.caption(tarif(dt,dh,dw,dp))
+            dt=a.slider("Sıcaklık (°C)",-20,40,0,key="t_elle")
+            dh=b.slider("Nem (puan)",-100,100,0,key="h_elle")
+            dw=a.slider("Rüzgâr (km/sa)",-60,100,0,key="w_elle")
+            dp=b.slider("Yağış (mm)",-20,20,0,key="p_elle")
+            st.caption(tarif(dt,dh,dw,dp))
+        else:
+            if preset=='Geçen yıl bugün':
+                bugun=date.today()
+                gun=(bugun.replace(year=bugun.year-1) if not (bugun.month==2 and bugun.day==29) else bugun-timedelta(days=365)).isoformat()
+            elif preset=='Tarih seçeceğim':
+                a,b=st.columns(2)
+                gun=a.date_input('Gün',value=date(2025,7,1),min_value=date(1940,1,1),max_value=date.today()-timedelta(days=6),format='DD.MM.YYYY',key='senaryo_gun').isoformat()
+                saat=b.selectbox('Saat',range(24),index=14,format_func=lambda h:f'{h:02d}.00',key='senaryo_saat')
+            try:
+                gecmis=gecmis_hava(tuple(points),gun,saat)
+            except Exception:
+                st.warning('Geçmiş hava kaydı alınamadı. İnternet bağlantısını kontrol edin veya “Elle değişim” seçeneğini kullanın.')
+                st.stop()
+            g=date.fromisoformat(gun)
+            st.caption(f'{aciklama if preset!="Tarih seçeceğim" else f"{g.day} {AYLAR_TAM[g.month-1]} {g.year}, {saat:02d}.00"} · '
+                       f'Gerçek ERA5 kaydı (Open-Meteo arşivi), {len(gecmis)} merkezde o saatteki ortalama: '
+                       f'{fmt(gecmis.Sicaklik.mean(),1)} °C, nem %{fmt(gecmis.Nem.mean(),0)}, rüzgâr {fmt(gecmis.Ruzgar.mean(),1)} km/sa, '
+                       f'yağış {fmt(gecmis.Yagis.mean(),1)} mm.')
+            dt,dh,dw,dp=[int(round(float((gecmis[n]-hava.set_index('Ilce').loc[gecmis.Ilce,n].values).mean()))) for n in NAMES]
         with st.expander('Kaynak kapasitesi'):
             v,k=capacity('scenario')
-    result=level(senaryo_analizi(hava,dt,dh,dw,dp,v,k))
+    if preset=='Elle değişim':
+        result=level(senaryo_analizi(hava,dt,dh,dw,dp,v,k))
+        sablon='Elle değişim'
+    else:
+        result=level(gecmis_senaryo(hava,gecmis,v,k))
+        sablon=f'Geçmiş kayıt · {gun} {saat:02d}.00'
     result['Yuzde']=100*result.Risk_Degisimi/result.Mevcut_Risk.replace(0,np.nan)
     base=kaynak_optimizasyonu(risk,v,k)
     for f in ['Onerilen_Arac','Onerilen_Personel']:result['Once_'+f]=result.Ilce.map(base.set_index('Ilce')[f])
@@ -762,9 +806,10 @@ def scenario():
     with st.expander('Haritada göster'):
         st.caption('Kırmızı: risk artıyor · Yeşil: risk düşüyor · Mavi: değişmiyor')
         map_view(ordered if st.toggle('Tüm noktaları göster',key='scenario_all') else ordered.head(10),'scenario_map')
-    plan_ekran.kaydet(city,v,k,origin,hava,result,(preset,dt,dh,dw,dp))
+    plan_ekran.kaydet(city,v,k,origin,hava,result,(sablon,dt,dh,dw,dp))
     download(result.rename(columns=ETIKETLER),city+'_senaryo.csv','Senaryo sonuçlarını indir')
-    note('Senaryolar "ya olursa" sorusuna yanıt veren stres testleridir. Tahmin veya sevk talimatı değildir.')
+    note('Hazır senaryolar geçmişte gerçekten yaşanmış saatlerin hava kaydıdır ve bugünkü kaynaklarla karşılaştırılır. '
+         'Elle değişim varsayımsaldır. Hiçbiri tahmin veya sevk talimatı değildir.')
 if sayfa=='Genel Bakış':
     page_header('Genel bakış', f'{origin} · {stamp} TSİ  |  Yangın geçmişi · OGM il kayıtları')
     kpis(overview_cards(risk, provinces, city), overview=True)

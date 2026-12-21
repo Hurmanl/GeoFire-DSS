@@ -131,7 +131,8 @@ def gecmis(preview, download):
     if r["sablon"]:
         with st.container(border=True):
             st.markdown("**Senaryo değişimleri**")
-            st.write(f"Şablon: {r['sablon']} · Sıcaklık {r['sicaklik_farki']:+} °C · "
+            ek = " (ortalama fark)" if str(r["sablon"]).startswith("Geçmiş kayıt") else ""
+            st.write(f"Şablon: {r['sablon']}{ek} · Sıcaklık {r['sicaklik_farki']:+} °C · "
                      f"Nem {r['nem_farki']:+} puan · Rüzgâr {r['ruzgar_farki']:+} km/h · "
                      f"Yağış {r['yagis_farki']:+} mm")
             st.write(f"Ortalama risk puanı: {d.ilk_puan.mean():.2f} → {d.risk_puani.mean():.2f}".replace(".",","))
