@@ -60,8 +60,9 @@ Beklenen değerler 3807, 81, 2779920.
 Sunum provası
 • Genel Bakış > Adana > 12 ay > Kas 2026. Aylık ortalama puanları karşılaştırın.
 • Kaynak Optimizasyonu > Adana. Hazır sayıları boşken açık bilinmez.
-  Yalova'yı seçip 0 araç ve 1 personel girin. Sabit örnekte 20 araç / 100 kişi
-  için hedef 1 araç ve 2 kişi, koşullu açık 1 araç ve 1 kişidir.
+  Yalova'yı seçip 0 araç ve 1 personel girin. Sabit örnekte OGM 2026 toplamı
+  (1.953 arazöz / 28.065 kişi) için hedef 43 araç ve 616 kişi, koşullu açık
+  43 araç ve 615 kişidir.
 • Senaryo Analizi > Sıcak ve kuru hava. Başlangıç ve yeni puanı karşılaştırın.
 • Senaryoyu kaydet > Kayıtlı Planlar > Senaryo. İlk ve son değerleri açın.
 • Yıllara Göre Analiz > Türkiye. 2024 ve 2025 olay sayısı ile alanı kıyaslayın.

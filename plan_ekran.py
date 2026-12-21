@@ -49,7 +49,7 @@ def kaydet(city, a, p, origin, weather, result, scenario=None, report=False):
     draft = taslak(city, result.Ilce)
     with st.container(border=True):
         st.markdown("**Senaryoyu kaydet**" if scenario else "**Dağılımı kaydet**")
-        st.caption(f"{city} · {len(result)} merkez · {a} araç · {p} kişi · {origin}")
+        st.caption(f"{city} · {len(result)} merkez · {a:,} araç · {p:,} kişi · {origin}".replace(",", "."))
         if draft:
             with st.expander(f"Hazır sayısı girilen merkezler ({len(draft)})"):
                 records = [(n, v, k) for n, (v, k) in sorted(draft.items())]

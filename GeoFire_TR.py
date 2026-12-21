@@ -14,6 +14,7 @@ from risk_analysis import risk_hesapla
 from optimization import kaynak_optimizasyonu
 from scenario_analysis import senaryo_analizi
 from report_generator import excel_raporu
+from strateji import ARAZOZ_2026, PERSONEL_2026
 
 st.set_page_config(page_title="GeoFire-DSS", page_icon=":material/local_fire_department:", layout="wide", initial_sidebar_state="expanded")
 
@@ -491,13 +492,31 @@ def mini(x,y,title,key,color=BLUE,digits=0,h=255,suffix=''):
 def pair(d,x,cols,titles,key):
     for c,col,t,color in zip(st.columns(2),cols,titles,[BLUE,ACCENT]):
         with c,st.container(border=True):mini(d[x],d[col],t,key+col,color,1 if col=='hektar' else 0)
+@st.cache_data(show_spinner=False)
+def il_payi():
+    """2026 Türkiye toplamının 19.12.2026 arşiv koşullarına göre il payları (model önerisi)."""
+    from strateji import ornek_dagilim
+    d=ornek_dagilim(pd.read_csv(ROOT/'veri'/'ornek_an.csv'))
+    return {il:(int(r.ilk_arac),int(r.ilk_personel)) for il,r in d.iterrows()}
+def sayi(x):
+    return f'{int(x):,}'.replace(',','.')
 def capacity(key):
+    if national:
+        v0,p0,kapsam=ARAZOZ_2026,PERSONEL_2026,'Türkiye'
+    else:
+        (v0,p0),kapsam=il_payi()[city],city
     a,b=st.columns(2)
-    v=a.number_input('Planlanabilir araç',0,50000,int(st.session_state.get('fleet',20)),key=key+'v')
-    p=b.number_input('Planlanabilir personel',0,500000,int(st.session_state.get('staff',100)),key=key+'p')
-    st.session_state.fleet=v
-    st.session_state.staff=p
-    st.caption('Varsayımsal başlangıç değerleri 20 araç ve 100 personeldir. Kapsama ait toplamdan bakım, izin, mevcut görev ve zorunlu rezervleri çıkarıp kalan sayıları girin.')
+    v=a.number_input('Planlanabilir araç (arazöz)',0,50000,int(st.session_state.get('fleet_'+kapsam,v0)),key=key+'v_'+kapsam)
+    p=b.number_input('Planlanabilir personel',0,500000,int(st.session_state.get('staff_'+kapsam,p0)),key=key+'p_'+kapsam)
+    st.session_state['fleet_'+kapsam]=v
+    st.session_state['staff_'+kapsam]=p
+    if national:
+        st.caption(f'Başlangıç değerleri OGM 2026 yangın sezonu Türkiye toplamlarıdır: {sayi(v0)} arazöz ve {sayi(p0)} personel '
+                   '(Tarım ve Orman Bakanlığı). Bakım, izin, mevcut görev ve zorunlu rezervleri çıkarıp kalan sayıları girin.')
+    else:
+        st.caption(f'Başlangıç değerleri {city} için model payıdır: 2026 Türkiye toplamı ({sayi(ARAZOZ_2026)} arazöz, '
+                   f'{sayi(PERSONEL_2026)} personel) 19.12.2026 koşullarına göre 81 ile dağıtıldığında {city} payı '
+                   f'{sayi(v0)} arazöz ve {sayi(p0)} personeldir. İl envanteri resmî olarak yayımlanmaz. Yerel sayıyı biliyorsanız değiştirin.')
     return v,p
 def pickplace(key):
     if not national:
@@ -643,8 +662,8 @@ def support():
     w=max(r.Risk_Skoru,1)/d.Risk_Skoru.clip(lower=1).sum()
     def gap(title,local,goal,symbol):
         return (title,'—' if local is None else max(0,int(goal)-local),'','Mevcut sayı gerekli' if local is None else f'Hazır {local} · Hedef {int(goal)}',symbol,ACCENT)
-    kpis([('Önerilen araç',int(r.Onerilen_Arac),'',f'{name} · {a} araçtan','truck',BLUE),
-        ('Önerilen personel',int(r.Onerilen_Personel),'',f'{name} · {p} kişiden','people',BLUE),
+    kpis([('Önerilen araç',sayi(r.Onerilen_Arac),'',f'{name} · {sayi(a)} araçtan','truck',BLUE),
+        ('Önerilen personel',sayi(r.Onerilen_Personel),'',f'{name} · {sayi(p)} kişiden','people',BLUE),
         gap('Araç açığı',vehicle,r.Onerilen_Arac,'truck'),gap('Personel açığı',staff,r.Onerilen_Personel,'people')])
     note(f'{name} • {fmt(r.Risk_Skoru,2)} puan ({r.Risk_Seviyesi.lower()}) · {len(d)} merkezde {int(r.Oncelik_Sirasi)}. sıra. Ağırlık payı %{fmt(100*w,2)}. Kesirli hedef {fmt(w*a,2)} araç ve {fmt(w*p,2)} kişi. Çözücü tüm merkezlerin toplam sapmasını en aza indirir.')
     st.caption('Açık, hedefin hazır sayıyı aşan kısmıdır. Araç ve personel ayrı hesaplanır. Sevkten önce ekip bütünlüğünü, yol süresini ve diğer merkezlerin rezervini kontrol edin.')
@@ -763,8 +782,8 @@ elif sayfa=="Raporlar":
     kpis([
         ("İzlenen "+unit,len(risk),"","Rapor kapsamı","pin",BLUE),
         ("Ortalama risk",fmt(risk["Risk_Skoru"].mean(),2),"/ 100","Model sonucu","pulse",ACCENT),
-        ("Toplam araç",int(resources["Onerilen_Arac"].sum()),"","Varsayımsal kapasite","truck",BLUE),
-        ("Toplam personel",int(resources["Onerilen_Personel"].sum()),"","Varsayımsal kapasite","people",RENKLER["Düşük"]),
+        ("Toplam araç",sayi(resources["Onerilen_Arac"].sum()),"","Girilen kapasite","truck",BLUE),
+        ("Toplam personel",sayi(resources["Onerilen_Personel"].sum()),"","Girilen kapasite","people",RENKLER["Düşük"]),
     ])
     left,right=st.columns([1.6,1],gap="medium")
     with left,st.container(border=True):
