@@ -68,6 +68,9 @@ def kaydet(city, a, p, origin, weather, result, scenario=None, report=False):
         except ERRORS as exc:
             problem(exc)
             return
+        if depo.kural_aktif():
+            st.caption("Veritabanı kuralı · Türkiye kapasitesini (1.953 arazöz, 28.065 personel) aşan planlar "
+                       "tetikleyiciyle reddedilir. Her kayıt plan_gunlugu tablosuna otomatik yazılır.")
         with st.form("plan_" + key, border=False):
             name = st.text_input("Kayıt adı", placeholder=default, max_chars=100)
             save = st.form_submit_button("Senaryoyu kaydet" if scenario else "Planı kaydet",
@@ -76,6 +79,14 @@ def kaydet(city, a, p, origin, weather, result, scenario=None, report=False):
             try:
                 payload = depo.paket(name.strip() or default, city, a, p, origin, weather, result, draft, scenario)
                 pid, new = depo.kaydet(*payload)
+            except pymysql.MySQLError as exc:
+                if exc.args and exc.args[0] == 1644 and "GEOFIRE_KAPASITE" in str(exc.args[-1]):
+                    st.error("Veritabanı kaydı reddetti (planlar_kapasite_kontrol tetikleyicisi). "
+                             "Bir plan Türkiye'nin 2026 kapasitesini aşamaz: 1.953 arazöz ve 28.065 personel. "
+                             "Toplamı düşürüp tekrar kaydedin.")
+                else:
+                    st.warning("Kayıt doğrulanamadı. Tekrar denemeden önce Kayıtlı Planlar’ı kontrol edin.")
+                    problem(exc)
             except ERRORS as exc:
                 st.warning("Kayıt doğrulanamadı. Tekrar denemeden önce Kayıtlı Planlar’ı kontrol edin.")
                 problem(exc)
@@ -125,6 +136,12 @@ def gecmis(preview, download):
     d["yuzde"] = (100*d.fark/d.ilk_puan.where(d.ilk_puan!=0)).round(2)
     unit = "il" if r["kapsam"] == "Türkiye" else "ilçe"
     st.caption(f"{r['veri_kaynagi']} · İlk veri zamanı {d.veri_zamani.min()} · {r['kapsam']}")
+    log = depo.gunluk(pid)
+    if log:
+        st.caption(f"Veritabanı günlüğü · Kaydeden hesap {log['hesap']} · Veritabanı saati {log['kayit_zamani']} "
+                   "· planlar_gunluk tetikleyicisi yazdı")
+    elif log == {}:
+        st.caption("Veritabanı günlüğü · Bu plan tetikleyici kurulmadan önce kaydedildi.")
     for box, title, value in zip(st.columns(3), ("Merkez", "Toplam araç", "Toplam personel"),
                                  (len(d), r["toplam_arac"], r["toplam_personel"])):
         box.metric(title, value)

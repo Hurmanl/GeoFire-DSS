@@ -145,3 +145,18 @@ def detay(pid):
                          AND e.il_kodu=o.il_kodu AND e.merkez=o.merkez
                        WHERE o.plan_id=%s ORDER BY o.oncelik""", (int(pid),))
         return list(cur.fetchall())
+
+
+def gunluk(pid):
+    """planlar_gunluk tetikleyicisinin yazdığı satır. Tetikleyici kurulmamışsa None."""
+    try:
+        with baglan() as conn, conn.cursor() as cur:
+            cur.execute("SELECT hesap, kayit_zamani FROM plan_gunlugu WHERE plan_id=%s", (int(pid),))
+            return cur.fetchone() or {}
+    except pymysql.MySQLError:
+        return None
+
+
+def kural_aktif():
+    """plan_gunlugu okunabiliyorsa tetikleyici kurulumu yapılmıştır."""
+    return gunluk(0) is not None

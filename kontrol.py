@@ -55,5 +55,9 @@ def check():
     assert o.ilk_arac.sum()==o.onerilen_arac.sum()==1953 and o.ilk_personel.sum()==28065
     z=gecmis_senaryo(h,h.assign(Sicaklik=h.Sicaklik+10),1953,28065)
     assert z.Onerilen_Arac.sum()==1953 and (z.Risk_Degisimi>=0).all()
-    print('Veri, kapasite, senaryo, plan, Excel ve gerçek veri kontrolleri geçti.')
+    import tetikleyici_kur
+    assert hashlib.sha256((ROOT/'Tetikleyici.sql').read_bytes()).hexdigest()==tetikleyici_kur.SHA
+    q=tetikleyici_kur.ifadeler((ROOT/'Tetikleyici.sql').read_text(encoding='utf-8'))
+    assert len(q)==5 and sum(x.startswith('CREATE TRIGGER') for x in q)==2
+    print('Veri, kapasite, senaryo, plan, Excel, gerçek veri ve tetikleyici kontrolleri geçti.')
 if __name__=='__main__':check()

@@ -60,7 +60,7 @@ git pull --ff-only origin main
 
 MySQL root parolasını yalnızca yerel isteme girin. Komut arşiv sayılarını ve [Planlar.sql](Planlar.sql) dosyasını kontrol eder, dört tablo ekler. Mevcut yerel `geofire_okur` hesabına sadece bu dört tabloda SELECT ve INSERT verir. Arşivin okuma izinleri değişmez. Kurulum sonunda dört tabloya yapılan deneme yazımı geri alınır. Otomatik kayıt numaralarında boşluk olabilir. Kurulum yeniden çalıştırılabilir. Yalnızca testi tekrarlamak için `.\.venv\Scripts\python.exe plan_kur.py --test` kullanın.
 
-**BAŞARILI** mesajından sonra `.\Turkiye_Baslat.cmd` ile uygulamayı açın. phpMyAdmin'de **geofire_dss → Tasarımcı** bölümünü yenileyin. Gerçek veri tablolarıyla birlikte tam kurulumda 13 tablo ve 12 dış anahtar bulunur.
+**BAŞARILI** mesajından sonra `.\Turkiye_Baslat.cmd` ile uygulamayı açın. phpMyAdmin'de **geofire_dss → Tasarımcı** bölümünü yenileyin. Gerçek veri tabloları ve tetikleyicilerle birlikte tam kurulumda 14 tablo, 13 dış anahtar ve 2 tetikleyici bulunur.
 
 | Tablo | Bir satırın anlamı |
 |---|---|
@@ -84,6 +84,17 @@ Plan tablolarından sonra `.\.venv\Scripts\python.exe gercek_kur.py` çalıştı
 | ornek_hava | 81 | Çevrimdışı yedek olarak kullanılan 19.12.2026 00.45 TSİ Open-Meteo kaydı, il başına |
 
 Uygulama kapasite toplamlarını ve senaryo günlerini aynı CSV dosyalarından okur. `python kontrol.py` CSV, SQL ve uygulama değerlerinin eşleştiğini denetler.
+
+## Tetikleyiciler (trigger)
+
+`gercek_kur.py` sonrasında `.\.venv\Scripts\python.exe tetikleyici_kur.py` çalıştırın. [Tetikleyici.sql](Tetikleyici.sql) phpMyAdmin SQL sekmesinde de çalışır.
+
+| Tetikleyici | Ne zaman | Ne yapar |
+|---|---|---|
+| planlar_kapasite_kontrol | `planlar` BEFORE INSERT | Toplam araç veya personel, `ulusal_kapasite` tablosundaki en güncel Türkiye toplamını (1.953 arazöz, 28.065 personel) aşarsa kaydı reddeder. CHECK kısıtı başka tabloya bakamadığı için kural tetikleyiciyle yazıldı. |
+| planlar_gunluk | `planlar` AFTER INSERT | Her yeni planı kaydeden hesap, kapsam, toplamlar ve veritabanı saatiyle `plan_gunlugu` tablosuna yazar. Uygulama hesabının bu tabloya yazma izni yoktur, günlük yalnızca tetikleyiciyle oluşur. |
+
+Kurulum, uygulama hesabıyla 1.954 araçlı bir planın reddedildiğini ve normal bir planın günlüğe yazıldığını dener, sonra denemeyi geri alır. Kaydetme formu kuralı gösterir. Reddedilen planda uygulama Türkçe uyarı verir. Kayıtlı Planlar ekranı günlük satırını gösterir.
 
 ## Salt okunur arşiv ve veri sözlüğü
 

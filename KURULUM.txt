@@ -29,10 +29,12 @@ MySQL 8.4 ile plan kaydı
 3b. Gerçek kaynaklı üç tabloyu (ulusal_kapasite, senaryo_gunu, ornek_hava) ekleyin.
    .\.venv\Scripts\python.exe gercek_kur.py
    Root parolası yine yalnızca yerel istemde girilir. Tekrar çalıştırmak güvenlidir.
+3c. İki tetikleyiciyi ve plan_gunlugu tablosunu ekleyin.
+   .\.venv\Scripts\python.exe tetikleyici_kur.py
 4. phpMyAdmin için ikinci bir PowerShell penceresinde çalıştırın.
    Set-Location "$HOME\GeoFire-GitHub"
    python phpmyadmin_baslat.py
-   geofire_dss > Tasarımcı bölümünde 13 tablo ve 12 ilişki bulunur.
+   geofire_dss > Tasarımcı bölümünde 14 tablo ve 13 ilişki bulunur. planlar > Tetikleyiciler sekmesinde 2 tetikleyici görünür.
 5. Yalnızca deneme yazımını ve geri almayı tekrarlamak için çalıştırın.
    .\.venv\Scripts\python.exe plan_kur.py --test
 
@@ -68,5 +70,8 @@ Sunum provası
   43 araç ve 615 kişidir.
 • Senaryo Analizi > Manavgat yangını (28.07.2021 12.00). Şimdiki ve o saatteki puanı karşılaştırın.
 • Senaryoyu kaydet > Kayıtlı Planlar > Senaryo. İlk ve son değerleri açın.
+  Altta “Veritabanı günlüğü” satırı tetikleyicinin yazdığı kaydı gösterir.
+• Tetikleyici gösterimi: Kaynak Optimizasyonu > Türkiye > araç 2000 > Planı kaydet.
+  Veritabanı kaydı reddeder. 1953'e indirip tekrar kaydedin, kayıt geçer.
 • Yıllara Göre Analiz > Türkiye. 2024 ve 2025 olay sayısı ile alanı kıyaslayın.
 • Raporlar > Excel raporunu indir. ER diyagramı da aynı ekrandadır.
