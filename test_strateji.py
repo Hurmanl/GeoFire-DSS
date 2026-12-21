@@ -4,7 +4,7 @@ import unittest
 import pandas as pd
 
 from arsiv import ROOT, read_tables
-from strateji import ornek_dagilim, aylik, bolgeler, eslestir, gecmis, karsilastir
+from strateji import ARAZOZ_2026, PERSONEL_2026, ornek_dagilim, aylik, bolgeler, eslestir, gecmis, karsilastir
 
 
 class StratejiTest(unittest.TestCase):
@@ -27,7 +27,7 @@ class StratejiTest(unittest.TestCase):
         d = ornek_dagilim(h)
         self.assertEqual(set(d.index),set(self.hist.index))
         self.assertFalse(any(c.startswith("hazir_") for c in d))
-        for tur, kapasite in [("arac",20),("personel",100)]:
+        for tur, kapasite in [("arac",ARAZOZ_2026),("personel",PERSONEL_2026)]:
             self.assertEqual(d["ilk_"+tur].sum(), kapasite)
             self.assertEqual(d["onerilen_"+tur].sum(), kapasite)
             self.assertTrue((d["ilk_"+tur] != d["onerilen_"+tur]).any())

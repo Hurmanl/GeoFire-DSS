@@ -3,6 +3,13 @@ import pandas as pd
 
 YILLAR = [2022, 2023, 2024]
 AYLAR = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
+# OGM 2026 yangın sezonu Türkiye toplamları (Tarım ve Orman Bakanlığı açıklaması).
+# İl dağılımı resmî değildir. Örnekteki il sayıları model önerisidir.
+ARAZOZ_2026 = 1953
+PERSONEL_2026 = 28065
+TOPLAM_KAYNAK = ("Tarım ve Orman Bakanlığı · OGM 2026 yangın sezonu: "
+                 "1.953 arazöz, 28.065 yangınla mücadele personeli")
+
 GRUPLAR = ["Takviyeyi değerlendir", "Kapasiteyi izle", "Hazırlığı kontrol et", "Destek olanağını incele"]
 
 
@@ -68,8 +75,8 @@ def ornek_dagilim(hava):
 
     if len(hava) != 81 or hava.Ilce.nunique() != 81:
         raise ValueError("Arşivde 81 il merkezi gerekli.")
-    ilk = kaynak_optimizasyonu(risk_hesapla(hava), 20, 100).set_index("Ilce")
-    son = senaryo_analizi(hava, 25, -50, 40, 0, 20, 100).set_index("Ilce")
+    ilk = kaynak_optimizasyonu(risk_hesapla(hava), ARAZOZ_2026, PERSONEL_2026).set_index("Ilce")
+    son = senaryo_analizi(hava, 25, -50, 40, 0, ARAZOZ_2026, PERSONEL_2026).set_index("Ilce")
     sonuc = pd.DataFrame(index=ilk.index)
     for t, kolon in (("arac","Onerilen_Arac"),("personel","Onerilen_Personel")):
         sonuc["ilk_"+t] = ilk[kolon]

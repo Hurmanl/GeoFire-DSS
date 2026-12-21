@@ -8,7 +8,7 @@ import streamlit as st
 import plan_depo
 from arsiv import ROOT, load_history
 from plan_ekran import ERRORS
-from strateji import ornek_dagilim, AYLAR, GRUPLAR, aylik, bolgeler, eslestir, gecmis, karsilastir
+from strateji import ARAZOZ_2026, PERSONEL_2026, TOPLAM_KAYNAK, ornek_dagilim, AYLAR, GRUPLAR, aylik, bolgeler, eslestir, gecmis, karsilastir
 
 MAVI, TURUNCU, KIRMIZI, YESIL = "#7BBBF0", "#FF9F58", "#FF8089", "#52D8A4"
 RENK = [KIRMIZI, MAVI, "#F3CA60", YESIL]
@@ -25,7 +25,7 @@ def uyari(baslik, metin, renk=TURUNCU):
                 f'{escape(baslik)}</strong>{escape(metin)}</div>', unsafe_allow_html=True)
 
 
-def cubuk(s, renk, birim, n=0):
+def cubuk(s, renk, birim, n=0, onek=""):
     if s.empty:
         st.caption("Bu koşulu karşılayan il yok.")
         return
@@ -34,7 +34,7 @@ def cubuk(s, renk, birim, n=0):
     for il, value in s.items():
         width = 100 * value / ceiling
         rows.append(f'<li><span>{escape(il)}</span><div><i style="width:{width:.3f}%;'
-                    f'background:{renk}"></i></div><strong>{sayi(value,n)} {birim}</strong></li>')
+                    f'background:{renk}"></i></div><strong>{onek}{sayi(value,n)} {birim}</strong></li>')
     st.markdown('<ol class="gf-preview" tabindex="0">' + ''.join(rows) + '</ol>', unsafe_allow_html=True)
 
 
@@ -131,13 +131,13 @@ def plan_sec():
 
 
 def il_ozeti(il, tur, ilk, son):
-    birim = "araç" if tur == "arac" else "kişi"
+    birim = "arazöz" if tur == "arac" else "kişi"
     fark = son - ilk
     if fark:
-        yon = "daha" if fark > 0 else "daha az"
-        sonuc = f"{il} için {abs(fark)} {birim} {yon} öneriliyor."
+        yon = "fazla" if fark > 0 else "az"
+        sonuc = f"Sıcak ve kuru havada {il} için {sayi(abs(fark))} {birim} {yon} öneriliyor."
     else:
-        kaynak = "araç" if tur == "arac" else "personel"
+        kaynak = "arazöz" if tur == "arac" else "personel"
         sonuc = f"{il} için önerilen {kaynak} sayısı değişmiyor."
     st.markdown(
         f'<section class="gf-il-ozeti" aria-live="polite" style="text-align:center;'
@@ -145,14 +145,14 @@ def il_ozeti(il, tur, ilk, son):
         f'<strong style="font-size:18px;color:#EEF3F8">{escape(sonuc)}</strong>'
         '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:end;'
         'max-width:540px;margin:12px auto 0;color:#CBD9E7;font-size:14px">'
-        f'<div>Mevcut koşullarda önerilen<strong style="display:block;font-size:24px;color:{MAVI}">{ilk} {birim}</strong></div>'
+        f'<div>Mevcut koşullarda önerilen<strong style="display:block;font-size:24px;color:{MAVI}">{sayi(ilk)} {birim}</strong></div>'
         '<span aria-hidden="true" style="font-size:24px">→</span>'
-        f'<div>Sıcak ve kuru havada<strong style="display:block;font-size:24px;color:{TURUNCU}">{son} {birim}</strong></div>'
+        f'<div>Sıcak ve kuru havada<strong style="display:block;font-size:24px;color:{TURUNCU}">{sayi(son)} {birim}</strong></div>'
         '</div></section>', unsafe_allow_html=True)
 
 
 def ornek_aciklar(data, tur):
-    unit = "araç" if tur == "arac" else "kişi"
+    unit = "arazöz" if tur == "arac" else "kişi"
     ilk = data["ilk_"+tur]
     son = data["onerilen_"+tur]
     fark = son - ilk
@@ -161,22 +161,27 @@ def ornek_aciklar(data, tur):
     if artan.empty:
         st.info("Bu kaynak için iki dağılım aynı.")
     else:
-        uyari(f"{len(artan)} ilin payı artıyor, {len(azalan)} ilin payı azalıyor",
-              f"Toplam kapasite aynı. Model {int(artan.sum())} {unit} için farklı illere pay ayırıyor. "
-              "Artış görülen illerin hazır kapasitesini kontrol edin. Gerçek açık için envanter gerekir.", MAVI)
+        toplam = sayi(ilk.sum())
+        uyari(f"{len(artan)} ile kaynak ekleniyor, {len(azalan)} ilden kaynak çekiliyor",
+              f"Türkiye toplamı {toplam} {unit} olarak sabit. Sıcak ve kuru havada model "
+              f"{sayi(artan.sum())} {unit} için il payını değiştiriyor. Bir ile eklenen her {unit} "
+              "başka bir ilin payından gelir. Gerçek açık için il envanteri gerekir.", MAVI)
         a,b = st.columns(2)
         with a, st.container(border=True):
-            st.markdown("**Payı artan iller**")
-            cubuk(artan,TURUNCU,"ek "+unit)
+            st.markdown("**Kaynak eklenen iller**")
+            st.caption("Sıcak ve kuru havada mevcut koşullara göre artış")
+            cubuk(artan.head(8),TURUNCU,unit,onek="+")
         with b, st.container(border=True):
-            st.markdown("**Payı azalan iller**")
-            cubuk(azalan,MAVI,unit+" az")
+            st.markdown("**Kaynak çekilen iller**")
+            st.caption("Sıcak ve kuru havada mevcut koşullara göre azalış")
+            cubuk(azalan.head(8),MAVI,unit,onek="−")
     il = st.selectbox("İl seçin", [*artan.index, *azalan.index, *fark[fark==0].index],
                       key="sk_ornek_il_"+tur)
     il_ozeti(il, tur, int(ilk[il]), int(son[il]))
-    with st.expander("81 ilin model sonuçları"):
-        t = pd.DataFrame({"İlk pay":ilk, "Senaryo payı":son, "Fark":fark})
+    with st.expander("81 ilin model önerisi"):
+        t = pd.DataFrame({"Mevcut koşullarda":ilk, "Sıcak ve kuru havada":son, "Fark":fark})
         st.dataframe(t.rename_axis("İl"),width="stretch")
+        st.caption("İl sayıları resmî dağılım değil, model önerisidir. Kaynak: "+TOPLAM_KAYNAK+".")
 
 
 def aciklar(data, plan, tur, chart):
@@ -239,7 +244,7 @@ def aciklar(data, plan, tur, chart):
 
 def matris(data, tur, chart, planli, ornek=False):
     d,x,y = bolgeler(data,tur,ornek=ornek)
-    ad = "araç" if tur == "arac" else "personel"
+    ad = ("arazöz" if ornek else "araç") if tur == "arac" else "personel"
     kaynak = "başlangıçtaki model payı" if ornek else "hazır sayı"
     eksen = "İlk model payı" if ornek else "Hazır sayı"
     st.markdown(f"**Yangın sıklığı ve {kaynak} · {ad}**")
@@ -254,7 +259,7 @@ def matris(data, tur, chart, planli, ornek=False):
         il = groups[0].index[0]
         r = d.loc[il]
         uyari(f"{il} · Sık yangın, görece az {ad}",
-              f"Yılda ortalama {sayi(r.ortalama,1)} yangın ve {kaynak} {int(r.miktar)} {ad}. "
+              f"Yılda ortalama {sayi(r.ortalama,1)} yangın ve {kaynak} {sayi(r.miktar)} {ad}. "
               "Kapasiteyi inceleyin. Bu karşılaştırma tek başına açık miktarını belirlemez.", KIRMIZI)
     # Tam sayı ekseninde ayırıcıyı iki gruptaki en yakın değerlerin arasına çiz.
     # Böylece medyan sıfır olsa da 0 araçlı iller çizgi üzerinde kalmaz.
@@ -273,7 +278,7 @@ def matris(data, tur, chart, planli, ornek=False):
             continue
         fig.add_trace(go.Scatter(x=g.miktar.tolist(),y=g.ortalama.tolist(),mode="markers",
             name=GRUPLAR[i], text=list(g.index),marker=dict(size=12,color=RENK[i],line=dict(width=1,color="#121F31")),
-            hovertemplate="<b>%{text}</b><br>%{y:.1f} yangın / yıl<br>%{x} "+ad+"<extra>"+GRUPLAR[i]+"</extra>"))
+            hovertemplate="<b>%{text}</b><br>%{y:.1f} yangın / yıl<br>%{x:,} "+ad+"<extra>"+GRUPLAR[i]+"</extra>"))
     if not groups[0].empty:
         fig.add_annotation(x=int(r.miktar), y=float(r.ortalama), text=r.name, showarrow=False,
                            xanchor="left", xshift=9, font=dict(color=KIRMIZI,size=12),
@@ -335,9 +340,10 @@ def goster(chart):
             if data is None:
                 return
         elif ornek:
-            st.markdown("**Örnek senaryo · 81 il · 20 araç ve 100 kişilik varsayımsal kapasite**")
-            st.caption("19 Aralık 2026, 00.45 TSİ · Open-Meteo arşivi. Her iki dağılım model önerisidir. "
-                       "Gerçek envanter kullanılmaz ve MySQL’e yazılmaz.")
+            st.markdown(f"**Örnek senaryo · 81 il · {sayi(ARAZOZ_2026)} arazöz ve {sayi(PERSONEL_2026)} personel**")
+            st.caption(f"Türkiye toplamları: {TOPLAM_KAYNAK}. İl sayıları model önerisidir, "
+                       "resmî il envanteri değildir. Hava: 19 Aralık 2026, 00.45 TSİ · Open-Meteo arşivi. "
+                       "MySQL’e yazılmaz.")
             try:
                 ornek_data = ornek_yukle()
                 if set(ornek_data.index) != set(hist.index):
