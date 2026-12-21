@@ -23,8 +23,7 @@ class StratejiTest(unittest.TestCase):
         self.assertIsNone(aylik(self.aylar.iloc[0:0], "İzmir"))
 
     def test_ornek_plan(self):
-        h = pd.read_csv(ROOT/"veri"/"ornek_an.csv")
-        d = ornek_dagilim(h)
+        d = ornek_dagilim(self.aylar)
         self.assertEqual(set(d.index),set(self.hist.index))
         self.assertFalse(any(c.startswith("hazir_") for c in d))
         for tur, kapasite in [("arac",ARAZOZ_2026),("personel",PERSONEL_2026)]:
@@ -35,7 +34,7 @@ class StratejiTest(unittest.TestCase):
             self.assertEqual(len(grup),77)
             self.assertEqual(set(grup.grup),{0,1,2,3})
         with self.assertRaises(ValueError):
-            ornek_dagilim(h.iloc[1:])
+            ornek_dagilim(self.aylar[self.aylar.il != "Adana"])
 
     def test_envanter(self):
         rows = [dict(il=il, merkez=il, plan_id=1, hazir_arac=None, hazir_personel=0,

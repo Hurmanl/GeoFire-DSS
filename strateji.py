@@ -1,14 +1,18 @@
 """İl geçmişi ile tek bir ulusal planın karşılaştırılması. Veritabanına yazmaz."""
+from pathlib import Path
+
 import pandas as pd
 
 YILLAR = [2022, 2023, 2024]
 AYLAR = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
-# OGM 2026 yangın sezonu Türkiye toplamları (Tarım ve Orman Bakanlığı açıklaması).
+# OGM 2026 yangın sezonu Türkiye toplamları. Kaynak: veri/ulusal_kapasite.csv = MySQL ulusal_kapasite.
 # İl dağılımı resmî değildir. Örnekteki il sayıları model önerisidir.
-ARAZOZ_2026 = 1953
-PERSONEL_2026 = 28065
+_KAPASITE = pd.read_csv(Path(__file__).resolve().parent / "veri" / "ulusal_kapasite.csv")
+_KAPASITE = _KAPASITE[_KAPASITE.yil == 2026].set_index("kalem").adet.astype(int)
+ARAZOZ_2026 = int(_KAPASITE["arazoz"])
+PERSONEL_2026 = int(_KAPASITE["personel"])
 TOPLAM_KAYNAK = ("Tarım ve Orman Bakanlığı · OGM 2026 yangın sezonu: "
-                 "1.953 arazöz, 28.065 yangınla mücadele personeli")
+                 f"{ARAZOZ_2026:_} arazöz, {PERSONEL_2026:_} yangınla mücadele personeli").replace("_", ".")
 
 GRUPLAR = ["Takviyeyi değerlendir", "Kapasiteyi izle", "Hazırlığı kontrol et", "Destek olanağını incele"]
 
@@ -67,18 +71,24 @@ def bolgeler(data, tur, *, ornek=False):
     return d, x, y
 
 
-def ornek_dagilim(hava):
-    """Arşiv ve 'Sıcak ve kuru hava' hedeflerini eşleştirir. Hazır stok üretmez."""
-    from optimization import kaynak_optimizasyonu
-    from risk_analysis import risk_hesapla
-    from scenario_analysis import senaryo_analizi
+ILK_AY, SEZON_AY = "2026-11-01", "2026-07-01"
+ILK_AD, SEZON_AD = "Kasım 2026", "Temmuz 2026"
 
-    if len(hava) != 81 or hava.Ilce.nunique() != 81:
-        raise ValueError("Arşivde 81 il merkezi gerekli.")
-    ilk = kaynak_optimizasyonu(risk_hesapla(hava), ARAZOZ_2026, PERSONEL_2026).set_index("Ilce")
-    son = senaryo_analizi(hava, 25, -50, 40, 0, ARAZOZ_2026, PERSONEL_2026).set_index("Ilce")
-    sonuc = pd.DataFrame(index=ilk.index)
-    for t, kolon in (("arac","Onerilen_Arac"),("personel","Onerilen_Personel")):
-        sonuc["ilk_"+t] = ilk[kolon]
-        sonuc["onerilen_"+t] = son[kolon]
+
+def ornek_dagilim(aylar):
+    """Gerçek ERA5 aylık ortalama puanlarıyla iki dağılım: son tam ay ve 2026 yangın sezonu.
+    Kapasite OGM 2026 toplamıdır. Hazır stok üretmez."""
+    from optimization import kaynak_optimizasyonu
+
+    sonuc = None
+    for onek, ay in (("ilk_", ILK_AY), ("onerilen_", SEZON_AY)):
+        m = aylar.loc[aylar.ay == pd.Timestamp(ay), ["il", "puan"]]
+        if len(m) != 81 or m.il.nunique() != 81 or m.puan.isna().any():
+            raise ValueError("Arşivde 81 il için " + ay[:7] + " kaydı gerekli.")
+        d = kaynak_optimizasyonu(m.rename(columns={"il": "Ilce", "puan": "Risk_Skoru"})
+                                 .astype({"Risk_Skoru": float}), ARAZOZ_2026, PERSONEL_2026).set_index("Ilce")
+        if sonuc is None:
+            sonuc = pd.DataFrame(index=d.index)
+        sonuc[onek + "arac"] = d.Onerilen_Arac
+        sonuc[onek + "personel"] = d.Onerilen_Personel
     return sonuc

@@ -8,7 +8,7 @@ import streamlit as st
 import plan_depo
 from arsiv import ROOT, load_history
 from plan_ekran import ERRORS
-from strateji import ARAZOZ_2026, PERSONEL_2026, TOPLAM_KAYNAK, ornek_dagilim, AYLAR, GRUPLAR, aylik, bolgeler, eslestir, gecmis, karsilastir
+from strateji import ARAZOZ_2026, PERSONEL_2026, TOPLAM_KAYNAK, ILK_AD, SEZON_AD, ornek_dagilim, AYLAR, GRUPLAR, aylik, bolgeler, eslestir, gecmis, karsilastir
 
 MAVI, TURUNCU, KIRMIZI, YESIL = "#7BBBF0", "#FF9F58", "#FF8089", "#52D8A4"
 RENK = [KIRMIZI, MAVI, "#F3CA60", YESIL]
@@ -105,9 +105,8 @@ def onleme(hist, aylar, chart):
         st.dataframe(liste.round(1).rename_axis("İl"),width="stretch")
 
 
-@st.cache_data(show_spinner=False)
-def ornek_yukle():
-    return ornek_dagilim(pd.read_csv(ROOT/"veri"/"ornek_an.csv"))
+def ornek_yukle(aylar):
+    return ornek_dagilim(aylar)
 
 
 def plan_sec():
@@ -121,7 +120,7 @@ def plan_sec():
 
     def label(pid):
         if pid == 0:
-            return "Örnek senaryo · Sıcak ve kuru hava"
+            return f"Örnek · {ILK_AD} ve {SEZON_AD} (ERA5)"
         p = plans[pid]
         tur = "Senaryo" if p["sablon"] else "Dağılım"
         return f"#{pid} · {tur} · {p['ad']} · {p['kayit_zamani']}"
@@ -135,7 +134,7 @@ def il_ozeti(il, tur, ilk, son):
     fark = son - ilk
     if fark:
         yon = "fazla" if fark > 0 else "az"
-        sonuc = f"Sıcak ve kuru havada {il} için {sayi(abs(fark))} {birim} {yon} öneriliyor."
+        sonuc = f"{SEZON_AD} koşullarında {il} için {sayi(abs(fark))} {birim} {yon} öneriliyor."
     else:
         kaynak = "arazöz" if tur == "arac" else "personel"
         sonuc = f"{il} için önerilen {kaynak} sayısı değişmiyor."
@@ -145,9 +144,9 @@ def il_ozeti(il, tur, ilk, son):
         f'<strong style="font-size:18px;color:#EEF3F8">{escape(sonuc)}</strong>'
         '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:end;'
         'max-width:540px;margin:12px auto 0;color:#CBD9E7;font-size:14px">'
-        f'<div>Mevcut koşullarda önerilen<strong style="display:block;font-size:24px;color:{MAVI}">{sayi(ilk)} {birim}</strong></div>'
+        f'<div>{ILK_AD} koşullarında<strong style="display:block;font-size:24px;color:{MAVI}">{sayi(ilk)} {birim}</strong></div>'
         '<span aria-hidden="true" style="font-size:24px">→</span>'
-        f'<div>Sıcak ve kuru havada<strong style="display:block;font-size:24px;color:{TURUNCU}">{sayi(son)} {birim}</strong></div>'
+        f'<div>{SEZON_AD} koşullarında<strong style="display:block;font-size:24px;color:{TURUNCU}">{sayi(son)} {birim}</strong></div>'
         '</div></section>', unsafe_allow_html=True)
 
 
@@ -163,23 +162,23 @@ def ornek_aciklar(data, tur):
     else:
         toplam = sayi(ilk.sum())
         uyari(f"{len(artan)} ile kaynak ekleniyor, {len(azalan)} ilden kaynak çekiliyor",
-              f"Türkiye toplamı {toplam} {unit} olarak sabit. Sıcak ve kuru havada model "
+              f"Türkiye toplamı {toplam} {unit} olarak sabit. {SEZON_AD} koşullarında model "
               f"{sayi(artan.sum())} {unit} için il payını değiştiriyor. Bir ile eklenen her {unit} "
               "başka bir ilin payından gelir. Gerçek açık için il envanteri gerekir.", MAVI)
         a,b = st.columns(2)
         with a, st.container(border=True):
             st.markdown("**Kaynak eklenen iller**")
-            st.caption("Sıcak ve kuru havada mevcut koşullara göre artış")
+            st.caption(f"{SEZON_AD} koşullarında, {ILK_AD} dağılımına göre artış")
             cubuk(artan.head(8),TURUNCU,unit,onek="+")
         with b, st.container(border=True):
             st.markdown("**Kaynak çekilen iller**")
-            st.caption("Sıcak ve kuru havada mevcut koşullara göre azalış")
+            st.caption(f"{SEZON_AD} koşullarında, {ILK_AD} dağılımına göre azalış")
             cubuk(azalan.head(8),MAVI,unit,onek="−")
     il = st.selectbox("İl seçin", [*artan.index, *azalan.index, *fark[fark==0].index],
                       key="sk_ornek_il_"+tur)
     il_ozeti(il, tur, int(ilk[il]), int(son[il]))
     with st.expander("81 ilin model önerisi"):
-        t = pd.DataFrame({"Mevcut koşullarda":ilk, "Sıcak ve kuru havada":son, "Fark":fark})
+        t = pd.DataFrame({ILK_AD:ilk, SEZON_AD:son, "Fark":fark})
         st.dataframe(t.rename_axis("İl"),width="stretch")
         st.caption("İl sayıları resmî dağılım değil, model önerisidir. Kaynak: "+TOPLAM_KAYNAK+".")
 
@@ -245,8 +244,8 @@ def aciklar(data, plan, tur, chart):
 def matris(data, tur, chart, planli, ornek=False):
     d,x,y = bolgeler(data,tur,ornek=ornek)
     ad = ("arazöz" if ornek else "araç") if tur == "arac" else "personel"
-    kaynak = "başlangıçtaki model payı" if ornek else "hazır sayı"
-    eksen = "İlk model payı" if ornek else "Hazır sayı"
+    kaynak = f"{ILK_AD} model payı" if ornek else "hazır sayı"
+    eksen = f"{ILK_AD} model payı" if ornek else "Hazır sayı"
     st.markdown(f"**Yangın sıklığı ve {kaynak} · {ad}**")
     st.caption(f"{len(d)} il karşılaştırılabildi. Yalnız üç yıllık olay sayısı ve {kaynak} bilinen iller dahil.")
     if "grup" not in d:
@@ -342,10 +341,10 @@ def goster(chart):
         elif ornek:
             st.markdown(f"**Örnek senaryo · 81 il · {sayi(ARAZOZ_2026)} arazöz ve {sayi(PERSONEL_2026)} personel**")
             st.caption(f"Türkiye toplamları: {TOPLAM_KAYNAK}. İl sayıları model önerisidir, "
-                       "resmî il envanteri değildir. Hava: 19 Aralık 2026, 00.45 TSİ · Open-Meteo arşivi. "
-                       "MySQL’e yazılmaz.")
+                       f"resmî il envanteri değildir. Risk: {ILK_AD} ve {SEZON_AD} il merkezi aylık ortalama puanları "
+                       "(ERA5 · Open-Meteo arşivi, gerçek kayıt). MySQL’e yazılmaz.")
             try:
-                ornek_data = ornek_yukle()
+                ornek_data = ornek_yukle(aylar)
                 if set(ornek_data.index) != set(hist.index):
                     raise ValueError("Merkezler eşleşmedi.")
                 data = hist.join(ornek_data,validate="1:1")
@@ -353,7 +352,7 @@ def goster(chart):
                 st.warning("Örnek dağılım hesaplanamadı. Arşiv örneğini ve proje dosyalarını kontrol edin.")
                 return
             if secim == "Kaynak açıkları":
-                st.caption("Sıcak ve kuru hava · Sıcaklık +25 °C, nem −50 puan, rüzgâr +40 km/sa, yağış değişmiyor.")
+                st.caption(f"Karşılaştırma · {ILK_AD} (son tam ay) ile {SEZON_AD} (2026 yangın sezonunun zirvesi) aylık ortalama risk puanları.")
         else:
             try:
                 data = eslestir(hist, plan_depo.detay(plan['plan_id']))

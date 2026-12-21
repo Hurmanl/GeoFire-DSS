@@ -494,10 +494,10 @@ def pair(d,x,cols,titles,key):
         with c,st.container(border=True):mini(d[x],d[col],t,key+col,color,1 if col=='hektar' else 0)
 @st.cache_data(show_spinner=False)
 def il_payi():
-    """2026 Türkiye toplamının 19.12.2026 arşiv koşullarına göre il payları (model önerisi)."""
+    """2026 Türkiye toplamının Temmuz 2026 ERA5 aylık risk ortalamasına göre il payları (model önerisi)."""
     from strateji import ornek_dagilim
-    d=ornek_dagilim(pd.read_csv(ROOT/'veri'/'ornek_an.csv'))
-    return {il:(int(r.ilk_arac),int(r.ilk_personel)) for il,r in d.iterrows()}
+    d=ornek_dagilim(load_history()[0][2])
+    return {il:(int(r.onerilen_arac),int(r.onerilen_personel)) for il,r in d.iterrows()}
 def sayi(x):
     return f'{int(x):,}'.replace(',','.')
 def capacity(key):
@@ -515,7 +515,7 @@ def capacity(key):
                    '(Tarım ve Orman Bakanlığı). Bakım, izin, mevcut görev ve zorunlu rezervleri çıkarıp kalan sayıları girin.')
     else:
         st.caption(f'Başlangıç değerleri {city} için model payıdır: 2026 Türkiye toplamı ({sayi(ARAZOZ_2026)} arazöz, '
-                   f'{sayi(PERSONEL_2026)} personel) 19.12.2026 koşullarına göre 81 ile dağıtıldığında {city} payı '
+                   f'{sayi(PERSONEL_2026)} personel) Temmuz 2026 aylık risk ortalamasına (ERA5) göre 81 ile dağıtıldığında {city} payı '
                    f'{sayi(v0)} arazöz ve {sayi(p0)} personeldir. İl envanteri resmî olarak yayımlanmaz. Yerel sayıyı biliyorsanız değiştirin.')
     return v,p
 def pickplace(key):
@@ -683,14 +683,16 @@ def support():
         z=provinces[provinces.il==place].sort_values('yil')
         st.caption(f'{place} ili • OGM kayıtları, olay sayısı ve yanan alan. Tarihsel bağlam sağlar, dağıtım ağırlığına katılmaz.')
         pair(z,'yil',['adet','hektar'],['Yangın sayısı','Yanan alan (ha)'],'local')
-# Hazır senaryolar geçmişte yaşanmış günlerin gerçek ERA5 saatlik kaydıdır (Open-Meteo arşivi).
-SENARYOLAR={
-    'Manavgat yangını':('2021-07-28',12,'28 Temmuz 2021, 12.00 · Manavgat yangınının başladığı saat'),
-    'Temmuz 2026 dalgası':('2026-07-30',14,'30 Temmuz 2026, 14.00 · Rüzgârlı yangın dalgası (29 Temmuz–2 Ağustos)'),
-    'Geçen yıl bugün':(None,14,'Bir yıl önce bugün, 14.00'),
-    'Tarih seçeceğim':(None,14,'Seçtiğiniz gün ve saat'),
-    'Elle değişim':(None,None,'Sizin girdiğiniz varsayımsal değişim'),
-}
+# Hazır senaryolar geçmişte yaşanmış saatlerin gerçek ERA5 kaydıdır (Open-Meteo arşivi).
+# Günler: veri/senaryo_gunu.csv = MySQL senaryo_gunu.
+AYLAR_TAM='Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık'.split()
+SENARYOLAR={}
+for _r in pd.read_csv(ROOT/'veri'/'senaryo_gunu.csv').itertuples():
+    _z=datetime.fromisoformat(_r.zaman)
+    SENARYOLAR[_r.ad]=(_z.date().isoformat(),_z.hour,f'{_z.day} {AYLAR_TAM[_z.month-1]} {_z.year}, {_z.hour:02d}.00 · {_r.aciklama}')
+SENARYOLAR.update({'Geçen yıl bugün':(None,14,'Bir yıl önce bugün, 14.00'),
+                   'Tarih seçeceğim':(None,14,'Seçtiğiniz gün ve saat'),
+                   'Elle değişim':(None,None,'Sizin girdiğiniz varsayımsal değişim')})
 @st.cache_data(ttl=86400,show_spinner='Geçmiş hava kaydı alınıyor…',max_entries=40)
 def gecmis_hava(points,gun,saat):
     items=weather(points,archive=True,start_date=gun,end_date=gun,hourly=','.join(FIELDS))
@@ -703,7 +705,6 @@ def gecmis_hava(points,gun,saat):
     d=pd.DataFrame(rows,columns=['Ilce','Enlem','Boylam']+NAMES+['Veri_Zamani'])
     if d[NAMES].isna().any().any():raise ValueError('Eksik geçmiş kayıt')
     return d
-AYLAR_TAM='Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık'.split()
 def tarif(dt,dh,dw,dp):
     parca=[]
     for v,ad,birim in [(dt,'sıcaklık',' °C'),(dh,'nem',' puan'),(dw,'rüzgâr',' km/sa'),(dp,'yağış',' mm')]:
@@ -715,8 +716,8 @@ def scenario():
     page_header('Senaryo analizi','Hava değişirse yangın riski ve kaynak ihtiyacı nasıl değişir?')
     with st.container(border=True):
         st.markdown('**1. Senaryo seçin**')
-        preset=st.segmented_control('Senaryo',list(SENARYOLAR),default='Manavgat yangını',
-                                    key='senaryo_secim',label_visibility='collapsed') or 'Manavgat yangını'
+        preset=st.segmented_control('Senaryo',list(SENARYOLAR),default=next(iter(SENARYOLAR)),
+                                    key='senaryo_secim',label_visibility='collapsed') or next(iter(SENARYOLAR))
         gun,saat,aciklama=SENARYOLAR[preset]
         dt=dh=dw=dp=0
         if preset=='Elle değişim':

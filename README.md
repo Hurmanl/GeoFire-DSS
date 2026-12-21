@@ -42,7 +42,7 @@ python -m streamlit run GeoFire_TR.py --server.port 8504 --server.address 127.0.
 Bu sayfa yalnızca arşivi ve seçilen Türkiye planını okur. İlçe seçiminden bağımsızdır. Ek kurulum veya şema değişikliği gerekmez.
 
 - **Önleme** ekranında 2022–2024 il kayıtlarının yıllık ortalaması ve her iki geçişte de artan illerin mutlak artışı ayrı sıralanır. Dört ilin üç yıllık olay dizisi eksiktir. Eksik değerler sıfıra çevrilmez. Yangın nedenleri il bazında bilinmediğinden bu liste yerel incelemeye öncelik verir. Mevsim grafiği 2023–2025 il merkezi puanlarının aylık ortalamasıdır.
-- **Örnek senaryo** ulusal kayıt yoksa veya MySQL okunamıyorsa otomatik açılır. Kayıtlı planlar varsa Türkiye planı listesinden de seçilebilir. 19.12.2026 saat 00.45 arşivi ile sıcak ve kuru hava senaryosu (+25 °C, −50 nem puanı, +40 km/sa rüzgâr) için OGM'nin 2026 yangın sezonu Türkiye toplamları olan 1.953 arazöz ve 28.065 personel dağıtılır. Toplamlar Tarım ve Orman Bakanlığı açıklamasından alınmıştır. İl sayıları resmî dağılım değil, model önerisidir. Kaynak açıklarında iki modelin pay farkı, dört bölgede ilk model payı ve yangın sıklığı gösterilir. Örnek il envanteri içermez ve veritabanına yazılmaz.
+- **Örnek senaryo** ulusal kayıt yoksa veya MySQL okunamıyorsa otomatik açılır. Kayıtlı planlar varsa Türkiye planı listesinden de seçilebilir. OGM'nin 2026 yangın sezonu Türkiye toplamları (1.953 arazöz, 28.065 personel) iki gerçek dönemin ERA5 aylık ortalama risk puanlarına göre dağıtılır: Kasım 2026 (son tam ay) ve Temmuz 2026 (sezon zirvesi). Toplamlar Tarım ve Orman Bakanlığı açıklamasından alınmıştır. İl sayıları resmî dağılım değil, model önerisidir. Örnek il envanteri içermez ve veritabanına yazılmaz.
 - **Kaynak açıkları** ekranı için Kaynak Optimizasyonu'nda Türkiye genelinde hazır araç ve personel sayılarını girip planı kaydedin. Açık, kayıtlı hedef ile hazır sayı arasındaki pozitif farktır. Senaryoda, aynı envanter üzerinden ilk hedefe göre açığın ne kadar büyüdüğü de gösterilir. Envanter ve dağılımlar ayrı planlar arasında birleştirilmez.
 - **Dört bölge** ekranında seçilen kaynak ile üç yıllık olay verisi birlikte bulunan iller karşılaştırılır. İki eksen de karşılaştırılan illerin medyanında ayrılır. Eşitlik alt gruptadır. Geçici girişler yalnızca bu ekran içindir. Gerçek filo konumu, ihtiyaç veya aktarılabilir kapasite bu grafikten tek başına belirlenemez.
 
@@ -60,7 +60,7 @@ git pull --ff-only origin main
 
 MySQL root parolasını yalnızca yerel isteme girin. Komut arşiv sayılarını ve [Planlar.sql](Planlar.sql) dosyasını kontrol eder, dört tablo ekler. Mevcut yerel `geofire_okur` hesabına sadece bu dört tabloda SELECT ve INSERT verir. Arşivin okuma izinleri değişmez. Kurulum sonunda dört tabloya yapılan deneme yazımı geri alınır. Otomatik kayıt numaralarında boşluk olabilir. Kurulum yeniden çalıştırılabilir. Yalnızca testi tekrarlamak için `.\.venv\Scripts\python.exe plan_kur.py --test` kullanın.
 
-**BAŞARILI** mesajından sonra `.\Turkiye_Baslat.cmd` ile uygulamayı açın. phpMyAdmin'de **geofire_dss → Tasarımcı** bölümünü yenileyin. Tam kurulumda 10 tablo ve 11 dış anahtar bulunur.
+**BAŞARILI** mesajından sonra `.\Turkiye_Baslat.cmd` ile uygulamayı açın. phpMyAdmin'de **geofire_dss → Tasarımcı** bölümünü yenileyin. Gerçek veri tablolarıyla birlikte tam kurulumda 13 tablo ve 12 dış anahtar bulunur.
 
 | Tablo | Bir satırın anlamı |
 |---|---|
@@ -72,6 +72,18 @@ MySQL root parolasını yalnızca yerel isteme girin. Komut arşiv sayılarını
 **Kaynak Optimizasyonu** ekranında toplam kapasiteyi girin. Merkez seçerek bilinen hazır sayıları yazın ve **Planı kaydet** düğmesine basın. Hazır sayılar aynı oturum ve aynı merkez seçimi için taslakta kalır. Boş alan bilinmeyen değerdir, sıfır ise o kaynağın bulunmadığını belirtir. Hazır sayılar, planlanabilir toplamın içinde kabul edilir. Bir merkezdeki açık, önerinin hazır sayıyı aşan kısmıdır.
 
 **Senaryo Analizi** ekranında parametreleri düzenleyip **Senaryoyu kaydet** düğmesine basın. **Raporlar** ekranından mevcut koşulların dağılımını da kaydedebilirsiniz. Uygulama yalnızca kayıt düğmesiyle yazar. Aynı ad, girdiler ve sonuçlarla tekrar gönderilen kayıt çoğaltılmaz. Planlar ortak yerel veritabanında saklanır. Bilgisayarınızdaki kayıtlar GitHub'a gönderilmez.
+
+## Gerçek kaynaklı ek tablolar
+
+Plan tablolarından sonra `.\.venv\Scripts\python.exe gercek_kur.py` çalıştırın. Komut [Gercek_Veri.sql](Gercek_Veri.sql) dosyasını denetler, üç tablo ekler ve `geofire_okur` hesabına yalnızca okuma izni verir. Arşiv ve plan tablolarına dokunmaz. Tekrar çalıştırılabilir. Kayıtlar `veri/` klasöründeki CSV dosyalarıyla birebir karşılaştırılır. Yalnızca denetim için `--test` kullanın.
+
+| Tablo | Kayıt | Anlam ve kaynak |
+|---|---:|---|
+| ulusal_kapasite | 4 | 2026 arazöz (1.953), ilk müdahale aracı (2.766), iş makinesi (878) ve personel (28.065) · Tarım ve Orman Bakanı açıklaması |
+| senaryo_gunu | 2 | Hazır senaryo saatleri: 28.07.2021 12.00 Manavgat yangını (Başsavcılık açıklaması), 30.07.2026 14.00 rüzgârlı yangın dalgası (TRT Haber) |
+| ornek_hava | 81 | Çevrimdışı yedek olarak kullanılan 19.12.2026 00.45 TSİ Open-Meteo kaydı, il başına |
+
+Uygulama kapasite toplamlarını ve senaryo günlerini aynı CSV dosyalarından okur. `python kontrol.py` CSV, SQL ve uygulama değerlerinin eşleştiğini denetler.
 
 ## Salt okunur arşiv ve veri sözlüğü
 

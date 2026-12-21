@@ -42,5 +42,18 @@ def check():
         raise AssertionError("Envanter kapasiteyi aşıyor.")
     book=pd.ExcelFile(BytesIO(excel_raporu(h,r,d)))
     assert len(book.sheet_names)==4 and len(book.parse(3))==81
-    print('Veri, kapasite, senaryo, plan ve Excel kontrolleri geçti.')
+    # Gerçek kaynaklı ek tablolar: CSV, SQL ve uygulama sabitleri aynı değerleri taşımalı.
+    import hashlib, gercek_kur, strateji
+    from scenario_analysis import gecmis_senaryo
+    assert hashlib.sha256((ROOT/'Gercek_Veri.sql').read_bytes()).hexdigest()==gercek_kur.SHA
+    kap=pd.read_csv(ROOT/'veri'/'ulusal_kapasite.csv').set_index('kalem').adet
+    assert (strateji.ARAZOZ_2026,strateji.PERSONEL_2026)==(1953,28065)==(kap.arazoz,kap.personel)
+    sql=(ROOT/'Gercek_Veri.sql').read_text(encoding='utf-8')
+    gun=pd.read_csv(ROOT/'veri'/'senaryo_gunu.csv')
+    assert len(gun)==2 and all(z in sql for z in gun.zaman) and sql.count("'2026-12-19 00:45'")==81
+    o=strateji.ornek_dagilim(months)
+    assert o.ilk_arac.sum()==o.onerilen_arac.sum()==1953 and o.ilk_personel.sum()==28065
+    z=gecmis_senaryo(h,h.assign(Sicaklik=h.Sicaklik+10),1953,28065)
+    assert z.Onerilen_Arac.sum()==1953 and (z.Risk_Degisimi>=0).all()
+    print('Veri, kapasite, senaryo, plan, Excel ve gerçek veri kontrolleri geçti.')
 if __name__=='__main__':check()
