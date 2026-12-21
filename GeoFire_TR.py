@@ -144,6 +144,19 @@ st.markdown("""
 @media(max-width:1150px) {.gf-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:700px) {.stMainBlockContainer,.block-container {padding:2rem .9rem;}.gf-page{flex-wrap:wrap;}.gf-kpis{gap:8px;}.gf-kpi {padding:11px;min-height:110px;}.gf-kpi-value {font-size:22px;}.gf-area {padding:6px 8px;}.gf-kpi-icon {width:28px;height:28px;}}
 @media(max-width:380px) {.gf-kpis{grid-template-columns:1fr;}}
+.gf-decisions {container-type:inline-size;}
+.gf-decisions .gf-kpi {display:flex;flex-direction:column;justify-content:space-between;}
+.gf-decisions .gf-kpi-value {font-size:clamp(21px,2.08cqw,30px);}
+.gf-decisions .gf-kpi-note {font-size:12px;color:#B9C8D9;}
+.gf-decisions .gf-kpi-top {font-size:13px;}
+@container (min-width:900px) and (max-width:1010px) {
+.gf-decisions .gf-kpi {padding:14px 12px;}
+.gf-decisions .gf-kpi-top {font-size:12px;}
+.gf-decisions .gf-kpi-note {font-size:11.5px;}
+}
+@container (min-width:900px) {.gf-decisions .gf-kpis {grid-template-columns:repeat(4,minmax(0,1fr));}}
+@container (max-width:899px) {.gf-decisions .gf-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@container (max-width:475px) {.gf-decisions .gf-kpis {grid-template-columns:1fr;}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -156,11 +169,59 @@ def fmt(value, digits=1):
 def page_header(title, description):
     html(f'<div class="gf-page"><div><h1>{escape(title)}</h1><p>{escape(description)}</p></div><div class="gf-area">{icon("pin",16)} {city} · {len(ILCELER)} nokta</div></div>')
 
-def kpis(items):
+def kpis(items, *, overview=False):
     cards=[]
     for label, value, unit, note, symbol, color in items:
         cards.append(f'<div class="gf-kpi"><div class="gf-kpi-top"><span>{escape(str(label))}</span><span class="gf-kpi-icon" style="color:{color}">{icon(symbol,19)}</span></div><div class="gf-kpi-value">{escape(str(value))} <small>{escape(str(unit))}</small></div><div class="gf-kpi-note">{escape(str(note))}</div></div>')
-    html('<div class="gf-kpis">' + "".join(cards) + "</div>")
+    grid = '<div class="gf-kpis">' + "".join(cards) + "</div>"
+    html('<section class="gf-decisions" aria-label="Karar göstergeleri">' + grid + '</section>' if overview else grid)
+
+def overview_cards(data, provinces, scope):
+    """İlk iki kart seçili merkezleri, son ikisi OGM'nin il kayıtlarını kullanır."""
+    from strateji import gecmis
+
+    unit = "il" if scope == "Türkiye" else "ilçe"
+    top = data.Risk_Skoru.max()
+    leaders = data.loc[data.Risk_Skoru.eq(top)]
+    level = leaders.iloc[0].Risk_Seviyesi
+    name = leaders.iloc[0].Ilce if len(leaders) == 1 else f"{len(leaders)} {unit} eşit"
+    high = int(data.Risk_Seviyesi.eq("Yüksek").sum())
+    mid = int(data.Risk_Seviyesi.eq("Orta").sum())
+    cards = [
+        ("En yüksek risk puanı", name, "", f"{fmt(top,2)} / 100 · {level}", "target", RENKLER[level]),
+        ("Yüksek riskli " + unit, high, f"/ {len(data)} {unit}", f"50 puan ve üzeri · {mid} {unit} orta riskte",
+         "alert" if high else "check", ACCENT if high else "#49CE92"),
+    ]
+    hist = gecmis(provinces)
+    if scope == "Türkiye":
+        # Aynı öncelik kuralı Stratejik Karar Merkezi'nde de kullanılır.
+        def first(series):
+            best = series[series.eq(series.max())]
+            return best.index[0] if len(best) == 1 else f"{len(best)} il eşit"
+
+        rise = hist.loc[hist.surekli, "artis"].dropna()
+        area = hist.loc[hist.alan_artis > 0, "alan_artis"].dropna()
+        cards.extend([
+            ("Farkındalık önceliği", first(rise) if len(rise) else "—", "",
+             f"2022–2024 · +{fmt(rise.max(),0)} yangın" if len(rise) else "İki yıl üst üste artış saptanmadı",
+             "people", BLUE),
+            ("Yanan alanı en çok artan il", first(area) if len(area) else "—", "",
+             f"2023–2024 · +{fmt(area.max(),1)} ha" if len(area) else "Artış saptanmadı",
+             "fire", ACCENT),
+        ])
+    else:
+        # İl toplamlarını ilçelere paylaştırma.
+        r = hist.loc[scope]
+        for title, val, digits, suffix, period, symbol, color in [
+            ("Yangın sayısı", r.artis, 0, "yangın", "2022–2024", "people", BLUE),
+            ("Yanan alan", r.alan_artis, 1, "ha", "2023–2024", "fire", ACCENT),
+        ]:
+            known = pd.notna(val)
+            value = (("+" if val > 0 else "") + fmt(val, digits)) if known else "—"
+            cards.append((f"{title} · {scope} ili", value, suffix if known else "",
+                          f"{period} · " + ("İl genelinde değişim" if known else "Veri eksik"), symbol, color))
+    return cards
+
 
 def legend():
     html('<div class="gf-legend">' + "".join(f'<span class="gf-legend-item"><span class="gf-dot" style="background:{RENKLER[level]}"></span>{level} · {escape(interval)}</span>' for level,interval in zip(LEVELS,RANGES)) + "</div>")
@@ -653,7 +714,8 @@ def scenario():
     download(result.rename(columns=ETIKETLER),city+'_senaryo.csv','Senaryo sonuçlarını indir')
     note('Hazır senaryolar varsayımsal stres testleridir. Değişimler tahmin veya sevk talimatı olarak kullanılmaz.')
 if sayfa=='Genel Bakış':
-    page_header('Genel bakış','Puan 100’e yaklaştıkça hava koşullarına bağlı yangın riski artar.')
+    page_header('Genel bakış', f'{origin} · {stamp} TSİ  |  Yangın geçmişi · OGM il kayıtları')
+    kpis(overview_cards(risk, provinces, city), overview=True)
     with st.container(border=True):
         st.markdown('**Risk haritası**')
         levels=st.segmented_control('Risk sınıfı',LEVELS,selection_mode='multi',default=LEVELS,label_visibility='collapsed',key='map_levels')
