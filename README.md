@@ -35,7 +35,7 @@ python -m streamlit run GeoFire_TR.py --server.port 8504 --server.address 127.0.
 - Senaryo Analizi, en fazla değişen merkezleri, yüzdeleri ve tahsis farklarını gösterir. Başlangıç puanı sıfır ise yüzde hesaplanmaz.
 - Kayıtlı Planlar, kaydettiğiniz dağılım ve senaryoları canlı hava verisine ihtiyaç duymadan açar. Merkezleri risk puanı, araç veya personel sayısına göre inceleyebilir ve CSV indirebilirsiniz.
 - Yıllara Göre Analiz, OGM toplamlarını, il verisini ve aylık ERA5 göstergelerini ayrı işler.
-- Raporlar, dört sayfalık Excel çalışma kitabını ve ER diyagramını sunar. Senaryo, dağıtım ve tarihsel karşılaştırmalar kendi sayfalarından CSV olarak indirilebilir.
+- Raporlar, dört sayfalık Excel çalışma kitabını ve ER diyagramını sunar. Senaryo ve tarihsel karşılaştırmalar kendi sayfalarından CSV olarak indirilebilir. Kaynak dağılımı Excel raporunda ve Kayıtlı Planlar ekranında bulunur.
 
 ## Stratejik Karar Merkezi
 

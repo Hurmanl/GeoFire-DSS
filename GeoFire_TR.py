@@ -683,14 +683,6 @@ def support():
         z=provinces[provinces.il==place].sort_values('yil')
         st.caption(f'{place} ili • OGM kayıtları, olay sayısı ve yanan alan. Tarihsel bağlam sağlar, dağıtım ağırlığına katılmaz.')
         pair(z,'yil',['adet','hektar'],['Yangın sayısı','Yanan alan (ha)'],'local')
-    st.markdown('### Öncelik sırasına göre dağılım')
-    subset=pages(d,'allocation')
-    pair(subset,'Ilce',['Onerilen_Arac','Onerilen_Personel'],['Önerilen araç','Önerilen personel'],'resource')
-    with st.container(border=True):
-        st.markdown('**Araç dağılımı • Harita**')
-        map_view(d,'resource_map',True)
-    export=d[RESOURCE_COLS].rename(columns=ETIKETLER)
-    download(export,city+'_kaynak.csv','Dağılımı indir')
 def scenario():
     page_header('Senaryo analizi','Hava koşulları değişirse hangi merkezde puan ve kaynak payı değişir?')
     presets={'Özel / değişiklik yok':(0,0,0,0),'Sıcak ve kuru hava':(25,-50,40,0),'Yağışlı ve serin hava':(-5,20,-10,5)}
