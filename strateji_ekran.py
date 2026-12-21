@@ -130,7 +130,28 @@ def plan_sec():
     return plans.get(pid)
 
 
-def ornek_aciklar(data, tur, chart):
+def il_ozeti(il, tur, ilk, son):
+    birim = "araç" if tur == "arac" else "kişi"
+    fark = son - ilk
+    if fark:
+        yon = "daha" if fark > 0 else "daha az"
+        sonuc = f"{il} için {abs(fark)} {birim} {yon} öneriliyor."
+    else:
+        kaynak = "araç" if tur == "arac" else "personel"
+        sonuc = f"{il} için önerilen {kaynak} sayısı değişmiyor."
+    st.markdown(
+        f'<section class="gf-il-ozeti" aria-live="polite" style="text-align:center;'
+        'padding:16px 10px;background:#142131;border:1px solid #29394D;border-radius:12px">'
+        f'<strong style="font-size:18px;color:#EEF3F8">{escape(sonuc)}</strong>'
+        '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:end;'
+        'max-width:540px;margin:12px auto 0;color:#CBD9E7;font-size:14px">'
+        f'<div>İlk öneri<strong style="display:block;font-size:24px;color:{MAVI}">{ilk} {birim}</strong></div>'
+        '<span aria-hidden="true" style="font-size:24px">→</span>'
+        f'<div>Sıcak ve kuru havada<strong style="display:block;font-size:24px;color:{TURUNCU}">{son} {birim}</strong></div>'
+        '</div></section>', unsafe_allow_html=True)
+
+
+def ornek_aciklar(data, tur):
     unit = "araç" if tur == "arac" else "kişi"
     ilk = data["ilk_"+tur]
     son = data["onerilen_"+tur]
@@ -150,17 +171,9 @@ def ornek_aciklar(data, tur, chart):
         with b, st.container(border=True):
             st.markdown("**Payı azalan iller**")
             cubuk(azalan,MAVI,unit+" az")
-    il = st.selectbox("İl bazında karşılaştır", [*artan.index, *azalan.index, *fark[fark==0].index],
+    il = st.selectbox("İl seçin", [*artan.index, *azalan.index, *fark[fark==0].index],
                       key="sk_ornek_il_"+tur)
-    values = [int(ilk[il]), int(son[il])]
-    fig = go.Figure(go.Bar(x=["Başlangıç","Sıcak ve kuru hava"], y=values, text=values,
-        textposition="outside", marker_color=[MAVI,TURUNCU],
-        hovertemplate="%{x} · %{y} "+unit+"<extra></extra>"))
-    fig.update_yaxes(title=unit.capitalize(), range=[0,max(1,max(values))*1.35], dtick=1)
-    chart(fig,"sk_ornek_karsilastir",225)
-    if pd.notna(data.at[il,'ortalama']):
-        st.caption(f"{il} · 2022–2024 yıllık ortalaması {sayi(data.at[il,'ortalama'],1)} yangın. "
-                   "Geçmiş olay sayısı modelin dağıtım ağırlığına katılmaz.")
+    il_ozeti(il, tur, int(ilk[il]), int(son[il]))
     with st.expander("81 ilin model sonuçları"):
         t = pd.DataFrame({"İlk pay":ilk, "Senaryo payı":son, "Fark":fark})
         st.dataframe(t.rename_axis("İl"),width="stretch")
@@ -349,7 +362,7 @@ def goster(chart):
                                  label_visibility="collapsed")=="Araç" else "personel"
         if ornek:
             if secim=="Kaynak açıkları":
-                ornek_aciklar(data,tur,chart)
+                ornek_aciklar(data,tur)
             else:
                 matris(data,tur,chart,False,ornek=True)
             st.caption("Kendi verileriniz için Kaynak Optimizasyonu’nda Türkiye genelini seçip hazır sayıları girin "
