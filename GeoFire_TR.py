@@ -683,47 +683,88 @@ def support():
         z=provinces[provinces.il==place].sort_values('yil')
         st.caption(f'{place} ili • OGM kayıtları, olay sayısı ve yanan alan. Tarihsel bağlam sağlar, dağıtım ağırlığına katılmaz.')
         pair(z,'yil',['adet','hektar'],['Yangın sayısı','Yanan alan (ha)'],'local')
+SENARYOLAR={'Sıcak ve kuru hava':(25,-50,40,0),'Yağışlı ve serin hava':(-5,20,-10,5),'Özel / değişiklik yok':(0,0,0,0)}
+SENARYO_ADI={'Sıcak ve kuru hava':'Sıcak ve kuru','Yağışlı ve serin hava':'Yağışlı ve serin','Özel / değişiklik yok':'Kendim ayarlayacağım'}
+def tarif(dt,dh,dw,dp):
+    parca=[]
+    for v,ad,birim in [(dt,'sıcaklık',' °C'),(dh,'nem',' puan'),(dw,'rüzgâr',' km/sa'),(dp,'yağış',' mm')]:
+        if v:parca.append(f'{ad} {v:+d}{birim}'.replace('-','−'))
+    return 'Hava değişmiyor. Kaydırıcılarla kendi senaryonuzu kurun.' if not parca else 'Şimdiki havaya göre '+', '.join(parca)+'.'
+def ok(a,b,n=1):
+    return f'{fmt(a,n)} → {fmt(b,n)}'
 def scenario():
-    page_header('Senaryo analizi','Hava koşulları değişirse hangi merkezde puan ve kaynak payı değişir?')
-    presets={'Özel / değişiklik yok':(0,0,0,0),'Sıcak ve kuru hava':(25,-50,40,0),'Yağışlı ve serin hava':(-5,20,-10,5)}
+    page_header('Senaryo analizi','Hava değişirse yangın riski ve kaynak ihtiyacı nasıl değişir?')
     with st.container(border=True):
-        preset=st.selectbox("Hazır senaryo",list(presets),key="scenario_preset")
-        t,h,w,p=presets[preset]
-        a,b=st.columns(2)
-        dt=a.slider("Sıcaklık değişimi (°C)",-20,40,t,key="t_"+preset)
-        dh=b.slider("Nem değişimi (yüzde puan)",-100,100,h,key="h_"+preset)
-        dw=a.slider("Rüzgâr değişimi (km/h)",-60,100,w,key="w_"+preset)
-        dp=b.slider("Yağış değişimi (mm)",-20,20,p,key="p_"+preset)
-        v,k=capacity('scenario')
+        st.markdown('**1. Senaryo seçin**')
+        preset=st.segmented_control('Senaryo',list(SENARYOLAR),default='Sıcak ve kuru hava',format_func=SENARYO_ADI.get,
+                                    key='scenario_preset',label_visibility='collapsed') or 'Sıcak ve kuru hava'
+        t,h,w,p=SENARYOLAR[preset]
+        with st.expander('Hava değişimlerini ayarla',expanded=preset.startswith('Özel')):
+            a,b=st.columns(2)
+            dt=a.slider("Sıcaklık (°C)",-20,40,t,key="t_"+preset)
+            dh=b.slider("Nem (puan)",-100,100,h,key="h_"+preset)
+            dw=a.slider("Rüzgâr (km/sa)",-60,100,w,key="w_"+preset)
+            dp=b.slider("Yağış (mm)",-20,20,p,key="p_"+preset)
+        st.caption(tarif(dt,dh,dw,dp))
+        with st.expander('Kaynak kapasitesi'):
+            v,k=capacity('scenario')
     result=level(senaryo_analizi(hava,dt,dh,dw,dp,v,k))
     result['Yuzde']=100*result.Risk_Degisimi/result.Mevcut_Risk.replace(0,np.nan)
     base=kaynak_optimizasyonu(risk,v,k)
     for f in ['Onerilen_Arac','Onerilen_Personel']:result['Once_'+f]=result.Ilce.map(base.set_index('Ilce')[f])
-    mean=result.Risk_Skoru.mean()
-    diff=result.Risk_Degisimi.mean()
-    leader=result.loc[result.Risk_Degisimi.abs().idxmax()]
-    kpis([('Başlangıç',fmt(risk.Risk_Skoru.mean(),2),'/ 100','Ortalama puan','pulse',BLUE),('Senaryo',fmt(mean,2),'/ 100','Ortalama puan','pulse',ACCENT),('Ortalama fark',fmt(diff,2),'puan','Senaryo − başlangıç','target',ACCENT),('En büyük mutlak fark',leader.Ilce if leader.Risk_Degisimi else 'Değişim yok','',fmt(leader.Risk_Degisimi,2)+' puan','pin',BLUE)])
-    plan_ekran.kaydet(city,v,k,origin,hava,result,(preset,dt,dh,dw,dp))
+    once,sonra=risk.Risk_Skoru.mean(),result.Risk_Skoru.mean()
+    y0,y1=int((risk.Risk_Seviyesi=='Yüksek').sum()),int((result.Risk_Seviyesi=='Yüksek').sum())
+    ordered=result.sort_values('Risk_Degisimi',key=lambda z:z.abs(),ascending=False,kind='stable')
+    leader=ordered.iloc[0]
+
+    st.markdown('**2. Sonuç**')
+    if abs(sonra-once)<0.01:
+        note('Bu senaryoda risk puanları değişmiyor, kaynak dağılımı da aynı kalıyor.')
+    else:
+        yon='yükseliyor' if sonra>once else 'düşüyor'
+        yuksek=(f'Yüksek riskli {unit} sayısı {y0} iken {y1} oluyor.' if y0!=y1
+                else f'Yüksek riskli {unit} sayısı değişmiyor ({y0}).')
+        note(f'Bu senaryoda ortalama yangın riski {fmt(once,1)} puandan {fmt(sonra,1)} puana {yon}. '
+             f'{yuksek} En çok etkilenen {unit}: {leader.Ilce}.')
+    kpis([('Ortalama risk',ok(once,sonra),'/ 100','Şimdi → senaryoda','pulse',ACCENT),
+          ('Yüksek riskli '+unit,f'{y0} → {y1}','',f'{len(result)} {unit} içinde · 50 puan ve üzeri','target',RENKLER['Yüksek']),
+          ('En çok etkilenen',leader.Ilce if leader.Risk_Degisimi else 'Değişim yok','',ok(leader.Mevcut_Risk,leader.Risk_Skoru)+' puan','pin',BLUE)])
+
+    st.markdown('**3. Ayrıntılar**')
+    top=ordered.head(10).iloc[::-1]
     with st.container(border=True):
-        st.markdown('**Puan değişimi • %**')
-        st.caption('Yüzde = 100 × puan farkı / başlangıç puanı. Başlangıç sıfırsa yüzde tanımsızdır. Nokta ayrıntısında puan farkı da görünür.')
-        ordered=result.sort_values('Risk_Degisimi',key=lambda z:z.abs(),ascending=False,kind='stable')
-        mode=st.radio('Harita kapsamı',['En büyük 10 fark','Tüm noktalar'],horizontal=True)
-        view=ordered.head(10) if mode.startswith('En') else ordered
-        if len(view)>14 and national:st.caption('Noktaya gelerek yüzdeyi görün. Kırmızı artış, yeşil düşüş, mavi sabit puandır.')
-        map_view(view,'scenario_map')
-    st.markdown('### Başlangıç ve senaryo')
-    sample=pages(ordered,'scenario_page')
-    for i,(before,after,title) in enumerate([('Mevcut_Risk','Risk_Skoru','Puan'),('Once_Onerilen_Arac','Onerilen_Arac','Araç sayısı'),('Once_Onerilen_Personel','Onerilen_Personel','Personel sayısı')]):
-        with st.container(border=True):
-            st.markdown('**'+title+' • Puan farkının büyüklüğüne göre sıralı**')
-            f=go.Figure()
-            for field,color,nm in [(before,BLUE,'Başlangıç'),(after,ACCENT,'Senaryo')]:
-                f.add_bar(x=sample.Ilce,y=sample[field],name=nm,marker_color=color,text=[fmt(y,1 if i==0 else 0) for y in sample[field]],textposition='auto')
-            f.update_yaxes(rangemode='tozero')
-            chart(f,'comparison'+str(i),275)
+        st.markdown(f'**Riski en çok değişen 10 {unit}**')
+        st.caption('Mavi: şimdiki puan · Turuncu: senaryodaki puan')
+        f=go.Figure()
+        for field,color,nm in [('Mevcut_Risk',BLUE,'Şimdi'),('Risk_Skoru',ACCENT,'Senaryoda')]:
+            f.add_bar(y=top.Ilce,x=top[field],name=nm,orientation='h',marker_color=color,
+                      text=[fmt(x,1) for x in top[field]],textposition='outside',
+                      hovertemplate='%{y} · '+nm+': %{x:.1f} / 100<extra></extra>')
+        f.update_layout(barmode='group',legend=dict(orientation='h',y=1.08,x=0))
+        f.update_xaxes(range=[0,110],tickvals=[0,25,50,75,100],title='Risk puanı / 100')
+        chart(f,'scenario_risk',max(300,42*len(top)))
+    with st.container(border=True):
+        st.markdown('**Kaynaklar nereye kayıyor?**')
+        st.caption('Toplam kapasite aynı kalır. Riski artan yere eklenen her kaynak, başka bir yerin payından gelir.')
+        kayma=result.assign(fa=result.Onerilen_Arac-result.Once_Onerilen_Arac,fp=result.Onerilen_Personel-result.Once_Onerilen_Personel)
+        kayma=kayma[(kayma.fa!=0)|(kayma.fp!=0)]
+        if kayma.empty:
+            st.info('Bu senaryoda hiçbir yerin kaynak payı değişmiyor.')
+        else:
+            kayma=kayma.sort_values(['fa','fp'],key=lambda z:z.abs(),ascending=False,kind='stable').head(10)
+            isaret=lambda x:f'{int(x):+d}'.replace('-','−') if x else '0'
+            tablo=pd.DataFrame({label:kayma.Ilce,
+                'Araç':[f'{int(a)} → {int(b)}' for a,b in zip(kayma.Once_Onerilen_Arac,kayma.Onerilen_Arac)],
+                'Araç farkı':kayma.fa.map(isaret),
+                'Personel':[f'{sayi(a)} → {sayi(b)}' for a,b in zip(kayma.Once_Onerilen_Personel,kayma.Onerilen_Personel)],
+                'Personel farkı':kayma.fp.map(isaret)})
+            st.dataframe(tablo,hide_index=True,width='stretch')
+    with st.expander('Haritada göster'):
+        st.caption('Kırmızı: risk artıyor · Yeşil: risk düşüyor · Mavi: değişmiyor')
+        map_view(ordered if st.toggle('Tüm noktaları göster',key='scenario_all') else ordered.head(10),'scenario_map')
+    plan_ekran.kaydet(city,v,k,origin,hava,result,(preset,dt,dh,dw,dp))
     download(result.rename(columns=ETIKETLER),city+'_senaryo.csv','Senaryo sonuçlarını indir')
-    note('Hazır senaryolar varsayımsal stres testleridir. Değişimler tahmin veya sevk talimatı olarak kullanılmaz.')
+    note('Senaryolar "ya olursa" sorusuna yanıt veren stres testleridir. Tahmin veya sevk talimatı değildir.')
 if sayfa=='Genel Bakış':
     page_header('Genel bakış', f'{origin} · {stamp} TSİ  |  Yangın geçmişi · OGM il kayıtları')
     kpis(overview_cards(risk, provinces, city), overview=True)
