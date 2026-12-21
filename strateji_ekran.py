@@ -145,7 +145,7 @@ def il_ozeti(il, tur, ilk, son):
         f'<strong style="font-size:18px;color:#EEF3F8">{escape(sonuc)}</strong>'
         '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:end;'
         'max-width:540px;margin:12px auto 0;color:#CBD9E7;font-size:14px">'
-        f'<div>İlk öneri<strong style="display:block;font-size:24px;color:{MAVI}">{ilk} {birim}</strong></div>'
+        f'<div>Mevcut koşullarda önerilen<strong style="display:block;font-size:24px;color:{MAVI}">{ilk} {birim}</strong></div>'
         '<span aria-hidden="true" style="font-size:24px">→</span>'
         f'<div>Sıcak ve kuru havada<strong style="display:block;font-size:24px;color:{TURUNCU}">{son} {birim}</strong></div>'
         '</div></section>', unsafe_allow_html=True)
